@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
 import {
   extractLinkTargets,
   extractTags,
   frontmatterMeta,
+  isImageMime,
   makeExcerpt,
   safeStem,
   sanitizeRelPath,
@@ -126,12 +129,15 @@ function backlinksFor(db, noteId) {
   return out.map((b) => ({ id: b.id, name: b.name }))
 }
 
+function safeFilename(n) {
+  return [...String(n)].map((c) => (c < " " || c === "\"" || c === String.fromCharCode(92) ? "_" : c)).join("")
+}
+
 // Encapsulated (NOT fastify-plugin): the preHandler below guards only the
 // routes registered here. requireAuth is inherited from the root instance.
 export async function notesRoutes(fastify, opts) {
   const db = opts.db
-  // dataDir is threaded through for later tasks (filesystem mirror); unused here.
-  void opts.dataDir
+  const attachDir = path.join(opts.dataDir ?? '.', 'attachments')
   fastify.addHook('preHandler', fastify.requireAuth)
 
   fastify.get('/api/notes', async (req) => {
@@ -245,5 +251,110 @@ export async function notesRoutes(fastify, opts) {
       .prepare('SELECT DISTINCT tag FROM tags ORDER BY tag COLLATE NOCASE')
       .all()
       .map((r) => r.tag)
+  })
+
+  fastify.get('/api/attachments/by-path/*', async (req, reply) => {
+    const rel = sanitizeRelPath(String(req.params['*'] ?? ''))
+    if (!rel) return reply.code(400).send({ error: 'bad path' })
+    const row = db.prepare('SELECT * FROM attachments WHERE rel_path = ?').get(rel)
+    if (!row) return reply.code(404).send({ error: 'not found' })
+    let buf
+    try {
+      buf = readBlob(attachDir, row.sha256)
+    } catch {
+      return reply.code(404).send({ error: 'not found' })
+    }
+    reply.header('X-Content-Type-Options', 'nosniff')
+    if (isImageMime(row.mime) && !/svg/i.test(row.mime)) {
+      reply.header('Content-Type', row.mime)
+    } else {
+      reply.header('Content-Type', row.mime || 'application/octet-stream')
+      reply.header(
+        'Content-Disposition',
+        `attachment; filename="${safeFilename(row.name)}"`,
+      )
+      reply.header('Content-Security-Policy', "default-src 'none'; sandbox;")
+    }
+    return reply.send(buf)
+  })
+
+  fastify.get('/api/tree', async () => ({
+    folders: db.prepare('SELECT path FROM folders ORDER BY path').all(),
+    notes: db
+      .prepare('SELECT id, name, folder, rel_path, updated_at FROM notes ORDER BY rel_path')
+      .all(),
+  }))
+
+  fastify.post('/api/folders', async (req, reply) => {
+    const p = cleanFolder(req.body?.path)
+    if (!p) return reply.code(400).send({ error: 'invalid path' })
+    ensureFolder(db, p)
+    reply.code(201)
+    const parts = p.split('/')
+    return { path: p, created: parts.map((_, i) => parts.slice(0, i + 1).join('/')) }
+  })
+
+  fastify.put('/api/folders', async (req, reply) => {
+    const from = cleanFolder(req.body?.from)
+    const to = cleanFolder(req.body?.to)
+    if (!from || !to) return reply.code(400).send({ error: 'invalid path' })
+    if (from === to) return { ok: true, from, to }
+    if (to.startsWith(from + '/')) {
+      return reply.code(400).send({ error: 'cannot move a folder into itself' })
+    }
+    const pre = from + '/'
+    const sel = (t) =>
+      db
+        .prepare(`SELECT * FROM ${t} WHERE ${t === 'folders' ? 'path' : 'folder'} = ? OR substr(${t === 'folders' ? 'path' : 'folder'}, 1, ?) = ?`)
+        .all(from, pre.length, pre)
+    const swap = (v) => to + v.slice(from.length)
+    try {
+      db.exec('BEGIN')
+      const folderRows = sel('folders')
+      const noteRows = sel('notes')
+      const attRows = sel('attachments')
+      if (db.prepare('SELECT 1 FROM folders WHERE path = ?').get(to)) {
+        throw Object.assign(new Error('target folder exists'), { conflict: true })
+      }
+      const upF = db.prepare('UPDATE folders SET path = ?, updated_at = ? WHERE id = ?')
+      const upN = db.prepare('UPDATE notes SET folder = ?, rel_path = ? WHERE id = ?')
+      const upA = db.prepare('UPDATE attachments SET folder = ?, rel_path = ? WHERE id = ?')
+      const now = Date.now()
+      for (const r of folderRows) upF.run(swap(r.path), now, r.id)
+      for (const r of noteRows) {
+        const f = swap(r.folder)
+        upN.run(f, relPathFor(f, r.name), r.id)
+      }
+      for (const r of attRows) {
+        const f = swap(r.folder)
+        upA.run(f, `${f}/${r.name}`, r.id)
+      }
+      ensureFolder(db, to)
+      db.exec('COMMIT')
+    } catch (e) {
+      try { db.exec('ROLLBACK') } catch { /* not in a transaction */ }
+      if (e.conflict || /UNIQUE/i.test(String(e.message))) {
+        return reply.code(409).send({ error: 'target already exists' })
+      }
+      throw e
+    }
+    return { ok: true, from, to }
+  })
+
+  fastify.delete('/api/folders', async (req, reply) => {
+    const p = cleanFolder(req.query?.path)
+    if (!p) return reply.code(400).send({ error: 'invalid path' })
+    const pre = p + '/'
+    db.exec('BEGIN')
+    try {
+      db.prepare('DELETE FROM notes WHERE folder = ? OR substr(folder, 1, ?) = ?').run(p, pre.length, pre)
+      deleteAttachmentsUnder(db, attachDir, p)
+      db.prepare('DELETE FROM folders WHERE path = ? OR substr(path, 1, ?) = ?').run(p, pre.length, pre)
+      db.exec('COMMIT')
+    } catch (e) {
+      try { db.exec('ROLLBACK') } catch { /* not in a transaction */ }
+      throw e
+    }
+    return { ok: true }
   })
 }
