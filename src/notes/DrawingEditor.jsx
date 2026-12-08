@@ -1,23 +1,24 @@
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, Component } from 'react'
 import { sceneFromBody } from './drawing.js'
 
+// serializeAsJSON is captured in the same factory that loads the canvas, so it
+// is set before the canvas can emit any onChange.
+let serializeFn = null
+
 // Library + its CSS load lazily so they land in a separate chunk.
 function loadExcalidraw() {
   return lazy(() =>
     Promise.all([import('@excalidraw/excalidraw'), import('@excalidraw/excalidraw/index.css')]).then(
-      ([m]) => ({
-        default: function Canvas({ initialData, onChange }) {
-          return <m.Excalidraw initialData={initialData} onChange={onChange} theme="dark" />
-        },
-      }),
+      ([m]) => {
+        serializeFn = m.serializeAsJSON
+        return {
+          default: function Canvas({ initialData, onChange }) {
+            return <m.Excalidraw initialData={initialData} onChange={onChange} theme="dark" />
+          },
+        }
+      },
     ),
   )
-}
-
-let serializeFn = null
-async function getSerialize() {
-  if (!serializeFn) serializeFn = (await import('@excalidraw/excalidraw')).serializeAsJSON
-  return serializeFn
 }
 
 // Catches a rejected lazy import (e.g. offline) and offers a retry.
@@ -70,7 +71,8 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
     () => () => {
       clearTimeout(confirmTimer.current)
       clearTimeout(saveTimer.current)
-      if (pending.current) onChangeRef.current({ body: pending.current() })
+      const b = pending.current && pending.current()
+      if (b != null) onChangeRef.current({ body: b })
     },
     [],
   )
@@ -83,10 +85,9 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
     }
     pending.current = null
     clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(async () => {
-      const serialize = await getSerialize()
+    saveTimer.current = setTimeout(() => {
       pending.current = null
-      onChangeRef.current({ body: serialize(elements, appState, files, 'local') })
+      onChangeRef.current({ body: serializeFn(elements, appState, files, 'local') })
     }, 800)
     // Snapshot synchronously if unmounted before the timer fires.
     pending.current = () => (serializeFn ? serializeFn(elements, appState, files, 'local') : null)
@@ -95,6 +96,8 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
   function handleDelete() {
     if (confirmDelete) {
       clearTimeout(confirmTimer.current)
+      clearTimeout(saveTimer.current)
+      pending.current = null
       setConfirmDelete(false)
       onDelete()
     } else {
@@ -126,7 +129,10 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
         </button>
       </header>
       <div className="notes-drawing-canvas">
-        <LoadGuard key={attempt} onRetry={() => setAttempt((a) => a + 1)}>
+        <LoadGuard key={attempt} onRetry={() => {
+            first.current = true
+            setAttempt((a) => a + 1)
+          }}>
           <Suspense fallback={<div className="notes-drawing-msg">Loading drawing editor…</div>}>
             <Canvas initialData={initialData} onChange={handleCanvasChange} />
           </Suspense>
