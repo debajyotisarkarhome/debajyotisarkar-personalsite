@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import Fastify from 'fastify'
+import multipart from '@fastify/multipart'
 import { openDb } from '../src/db.mjs'
 import { authPlugin, setPassword } from '../src/auth.mjs'
 import { notesRoutes } from '../src/notes.mjs'
@@ -11,6 +12,7 @@ export async function buildVaultApp() {
   await setPassword(db, 'pw')
   const dataDir = mkdtempSync(join(tmpdir(), 'vault-t-'))
   const app = Fastify()
+  await app.register(multipart, { throwFileSizeLimit: false, limits: { fileSize: 256 * 1024 * 1024, files: 1 } })
   await app.register(authPlugin, { db })
   await app.register(notesRoutes, { db, dataDir })
   await app.ready()

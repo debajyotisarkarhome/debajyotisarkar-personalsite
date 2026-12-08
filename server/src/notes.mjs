@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
 import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
 import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
+import { importVault } from './import.mjs'
 import {
   extractLinkTargets,
   extractTags,
@@ -80,7 +83,7 @@ export function resolveTitle(db, name) {
   return row ? row.id : null
 }
 
-function syncLinksTags(db, id, body) {
+export function syncLinksTags(db, id, body) {
   db.prepare('DELETE FROM links WHERE source_id = ?').run(id)
   db.prepare('DELETE FROM tags WHERE note_id = ?').run(id)
   const link = db.prepare(
@@ -356,5 +359,49 @@ export async function notesRoutes(fastify, opts) {
       throw e
     }
     return { ok: true }
+  })
+
+  // One-shot Obsidian vault import. The upload is buffered to a temp file under
+  // dataDir/tmp, imported in a single transaction, and the temp file removed in
+  // a finally. Auth is enforced by the preHandler hook above.
+  fastify.post('/api/import', async (req, reply) => {
+    const dataDir = opts.dataDir ?? '.'
+    const tmpDir = path.join(dataDir, 'tmp')
+    fs.mkdirSync(tmpDir, { recursive: true })
+    const tmpFile = path.join(tmpDir, `import-${randomUUID()}.zip`)
+    let mode = 'merge'
+    let gotFile = false
+    let truncated = false
+    try {
+      for await (const part of req.parts()) {
+        if (part.type === 'file' && part.fieldname === 'file') {
+          await pipeline(part.file, fs.createWriteStream(tmpFile))
+          gotFile = true
+          if (part.file.truncated) truncated = true
+        } else if (part.type === 'field' && part.fieldname === 'mode') {
+          mode = String(part.value)
+        }
+      }
+      if (truncated) return reply.code(413).send({ error: 'upload too large' })
+      if (!gotFile) return reply.code(400).send({ error: 'no file' })
+      if (mode !== 'merge' && mode !== 'replace') mode = 'merge'
+      const buf = fs.readFileSync(tmpFile)
+      let result
+      try {
+        result = importVault(db, dataDir, buf, mode)
+      } catch (e) {
+        if (/cap|too many entries|uncompressed/i.test(String(e.message))) {
+          return reply.code(413).send({ error: 'archive too large', detail: String(e.message) })
+        }
+        throw e
+      }
+      return result
+    } finally {
+      try {
+        fs.rmSync(tmpFile, { force: true })
+      } catch {
+        /* already gone */
+      }
+    }
   })
 }
