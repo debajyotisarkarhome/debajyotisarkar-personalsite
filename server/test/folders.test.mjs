@@ -16,6 +16,17 @@ test('POST /api/folders then GET /api/tree shows empty folder and ancestors', as
   await app.close()
 })
 
+test('GET /api/tree includes attachments from other folders', async () => {
+  const { app, db, attachDir, call } = await buildVaultApp()
+  await call('POST', '/api/notes', { name: 'Welcome', folder: 'Projects' })
+  upsertAttachment(db, attachDir, 'Attachments/pixel.png', Buffer.from([1, 2, 3]))
+  const tree = (await call('GET', '/api/tree')).json()
+  assert.deepEqual(tree.attachments, [
+    { rel_path: 'Attachments/pixel.png', name: 'pixel.png', folder: 'Attachments' },
+  ])
+  await app.close()
+})
+
 test('rename cascades folders, notes and attachments', async () => {
   const { app, db, attachDir, call } = await buildVaultApp()
   await call('POST', '/api/notes', { name: 'N', folder: 'A/B' })

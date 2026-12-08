@@ -281,6 +281,7 @@ export async function notesRoutes(fastify, opts) {
     notes: db
       .prepare('SELECT id, name, folder, rel_path, updated_at FROM notes ORDER BY rel_path')
       .all(),
+    attachments: db.prepare('SELECT rel_path, name, folder FROM attachments ORDER BY rel_path').all(),
   }))
 
   fastify.post('/api/folders', async (req, reply) => {

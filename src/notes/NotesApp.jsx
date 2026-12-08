@@ -7,7 +7,7 @@ import Editor from './Editor.jsx'
 import Backlinks from './Backlinks.jsx'
 import ImportDialog from './ImportDialog.jsx'
 import ExportMenu from './ExportMenu.jsx'
-import { buildNoteIndex } from './resolve.js'
+import { buildNoteIndex, buildAttachmentIndex } from './resolve.js'
 
 const AUTOSAVE_MS = 800
 
@@ -27,6 +27,7 @@ export default function NotesApp({ onLogout }) {
   const [importing, setImporting] = useState(false) // import dialog open
 
   const indexRef = useRef(buildNoteIndex([])) // note index over ALL notes
+  const attIndexRef = useRef(buildAttachmentIndex([])) // attachment index over ALL attachments
   const draftRef = useRef(draft)
   const activeIdRef = useRef(null)
   const dirtyRef = useRef(false)
@@ -39,6 +40,7 @@ export default function NotesApp({ onLogout }) {
   const refreshAll = useCallback(async () => {
     const [t, all, tg] = await Promise.all([api.getTree(), api.listNotes(), api.tags()])
     indexRef.current = buildNoteIndex(t.notes)
+    attIndexRef.current = buildAttachmentIndex(t.attachments || [])
     setTree(t)
     setTags(tg)
     setNotes((activeTag ? await api.listNotes(activeTag) : all).map(toListItem))
@@ -198,6 +200,7 @@ export default function NotesApp({ onLogout }) {
   const previewHtml = useMemo(
     () => renderMarkdown(draft.body, {
         noteIndex: indexRef.current,
+        attachmentIndex: attIndexRef.current,
         fromPath: active ? active.rel_path : '',
         attachmentUrl: api.attachmentUrl,
         resolveNoteHref: noteHref,
