@@ -35,9 +35,14 @@ function topLevel(body) {
   for (let i = 0; i < body.length; i++) {
     const c = body[i]
     if (c === '#') { while (i < body.length && body[i] !== '\n') i++; continue }
-    if (c === '{') depth++
-    else if (c === '}') depth--
-    else if (depth === 0) out += c
+    if (c === '{') {
+      // Discard the nested block's header (e.g. `location /`) back to the last `;`.
+      if (depth === 0) out = out.slice(0, out.lastIndexOf(';') + 1)
+      depth++
+    } else if (c === '}') {
+      depth--
+      if (depth === 0) out += ';' // terminate the nested block so the next directive stands alone
+    } else if (depth === 0) out += c
   }
   return out
 }

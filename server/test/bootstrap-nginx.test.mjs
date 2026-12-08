@@ -58,3 +58,63 @@ test('dsnotes-api.conf snippet raises the upload limit', () => {
   const api = sh.split("<<'EOF'").find((p) => p.includes('location /api/'))
   assert.match(api, /client_max_body_size 64m;/)
 })
+
+const CERTBOT = `server {
+    server_name debajyotisarkar.online;
+    root /var/www/site;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /assets/ {
+        expires 30d;
+    }
+
+    listen [::]:443 ssl ipv6only=on; # managed by Certbot
+    listen 443 ssl; # managed by Certbot
+    ssl_certificate /etc/letsencrypt/live/x/fullchain.pem; # managed by Certbot
+    ssl_certificate_key /etc/letsencrypt/live/x/privkey.pem; # managed by Certbot
+}
+
+server {
+    if ($host = debajyotisarkar.online) {
+        return 301 https://$host$request_uri;
+    } # managed by Certbot
+
+    listen 80;
+    server_name debajyotisarkar.online;
+    return 404; # managed by Certbot
+}
+`
+
+test('Certbot layout: listen 443 ssl after location blocks is detected', () => {
+  const out = insertIncludes(CERTBOT, INCLUDE_LINES)
+  const first = out.indexOf('server {')
+  const second = out.indexOf('server {', first + 1)
+  assert.ok(out.indexOf(API) > first && out.indexOf(API) < second)
+  assert.ok(out.indexOf(API) < out.indexOf('location / {'))
+  assert.equal(count(out, API), 1)
+  assert.ok(out.slice(second).indexOf('include snippets') < 0, 'redirect block untouched')
+})
+
+test('IPv4-only listen 443 ssl following a location block is detected', () => {
+  const v = `server {
+    server_name x;
+    location / {
+        try_files $uri /index.html;
+    }
+    listen 443 ssl; # managed by Certbot
+}
+server {
+    listen 80;
+    server_name x;
+    return 301 https://x;
+}
+`
+  const out = insertIncludes(v, INCLUDE_LINES)
+  assert.equal(count(out, API), 1)
+  assert.ok(out.indexOf(API) < out.indexOf('location / {'))
+  assert.equal(insertIncludes(out, INCLUDE_LINES), out)
+})
