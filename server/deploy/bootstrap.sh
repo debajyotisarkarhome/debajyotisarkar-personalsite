@@ -24,7 +24,7 @@ else
 fi
 
 echo "==> 3/6  directories"
-sudo mkdir -p /opt/dsnotes /var/lib/dsnotes /etc/dsnotes
+sudo mkdir -p /opt/dsnotes /var/lib/dsnotes /var/lib/dsnotes/attachments /var/lib/dsnotes/tmp /etc/dsnotes
 sudo chown -R dsnotes:dsnotes /var/lib/dsnotes
 sudo chmod 750 /var/lib/dsnotes
 
@@ -53,6 +53,8 @@ sudo mkdir -p /etc/nginx/snippets
 sudo tee "$SNIP" >/dev/null <<'EOF'
 # Proxy the notes API to the local dsnotes service.
 location /api/ {
+    # Vault import uploads a zip (product cap ~50MB); 64m leaves headroom.
+    client_max_body_size 64m;
     proxy_pass http://127.0.0.1:3001;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
@@ -79,30 +81,32 @@ if [ -z "$SITE" ]; then
   echo "    Snippets written to $SNIP and $SPA — add these lines inside your HTTPS (443) server block:"
   echo "        include snippets/dsnotes-api.conf;"
   echo "        include snippets/dsnotes-spa.conf;"
-elif grep -q 'dsnotes-api.conf' "$SITE"; then
-  echo "    includes already present in $SITE"
 else
   sudo cp "$SITE" "$SITE.dsnotes.bak"
-  # Insert both includes right after the server_name line of the 443 server block.
-  sudo awk '
-    /listen[^;]*443/ { in443 = 1 }
-    { print }
-    in443 && /server_name/ && !done {
-      print "    include snippets/dsnotes-api.conf;"
-      print "    include snippets/dsnotes-spa.conf;"
-      done = 1; in443 = 0
-    }
-  ' "$SITE.dsnotes.bak" | sudo tee "$SITE" >/dev/null
-  if sudo nginx -t; then
-    sudo systemctl reload nginx
-    echo "    added /api + /notes includes to $SITE and reloaded nginx (backup: $SITE.dsnotes.bak)"
-  else
-    echo "    nginx config test FAILED — restoring original, no changes applied."
-    sudo cp "$SITE.dsnotes.bak" "$SITE"
-    echo "    Add these into the 443 server block by hand:"
+  # Insert both includes into the server block that has `listen ... 443 ... ssl`
+  # (NEVER by server_name: Certbot's :80 redirect block shares it). The shared,
+  # idempotent helper returns the file unchanged if the includes are already there.
+  NEWF="$(mktemp)"
+  if ! node "$HERE/nginx-insert.mjs" "$SITE.dsnotes.bak" > "$NEWF"; then
+    echo "    could not find a 443 ssl server block in $SITE - add these inside it by hand:"
     echo "        include snippets/dsnotes-api.conf;"
     echo "        include snippets/dsnotes-spa.conf;"
+  elif cmp -s "$NEWF" "$SITE.dsnotes.bak"; then
+    echo "    includes already present in the 443 block of $SITE"
+  else
+    sudo cp "$NEWF" "$SITE"
+    if sudo nginx -t; then
+      sudo systemctl reload nginx
+      echo "    added /api + /notes includes to $SITE and reloaded nginx (backup: $SITE.dsnotes.bak)"
+    else
+      echo "    nginx config test FAILED - restoring original, no changes applied."
+      sudo cp "$SITE.dsnotes.bak" "$SITE"
+      echo "    Add these into the 443 server block by hand:"
+      echo "        include snippets/dsnotes-api.conf;"
+      echo "        include snippets/dsnotes-spa.conf;"
+    fi
   fi
+  rm -f "$NEWF"
 fi
 
 cat <<'NEXT'
