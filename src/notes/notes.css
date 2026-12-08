@@ -1,0 +1,89 @@
+/* Notes app styles. Control-surface palette, shared with the main site.
+   Started here with the login gate; extended with the notebook UI in Task 10. */
+
+.notes-gate {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  background: #0f1115;
+  color: #e9ecf2;
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  padding: 2rem;
+}
+
+.notes-login {
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  background: #14181f;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 2rem 1.75rem;
+}
+
+.notes-login-title {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.notes-login-sub {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #9aa3b2;
+}
+
+.notes-login-input {
+  background: #0f1115;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 7px;
+  padding: 0.65rem 0.8rem;
+  color: #e9ecf2;
+  font-size: 0.95rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.notes-login-input:focus {
+  border-color: #f2a341;
+}
+
+.notes-login-error {
+  font-size: 0.8rem;
+  color: #f2726a;
+}
+
+.notes-login-btn {
+  background: #f2a341;
+  color: #0f1115;
+  border: none;
+  border-radius: 7px;
+  padding: 0.6rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.05s ease;
+}
+
+.notes-login-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.notes-login-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.notes-login-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

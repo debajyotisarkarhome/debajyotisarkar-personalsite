@@ -7,4 +7,11 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   base: '/',
+  // In dev, forward API calls to the notes backend so cookies stay same-origin.
+  // In production nginx does this; here Vite does.
+  server: {
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: false },
+    },
+  },
 })
