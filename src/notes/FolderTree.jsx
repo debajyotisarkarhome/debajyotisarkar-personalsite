@@ -177,14 +177,18 @@ export default function FolderTree({ tree, activeId, actions }) {
     e.dataTransfer.effectAllowed = 'move'
   }
   const onDragOver = (e, folderPath) => {
-    if (!e.dataTransfer.types.includes(DND)) return
+    if (!e.dataTransfer.types.includes(DND) || busy) return
+    // Handled here: do not bubble to an ancestor drop zone (.ft-root).
+    e.stopPropagation()
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
     if (dropTarget !== folderPath) setDropTarget(folderPath)
   }
   const onDrop = (e, folderPath) => {
+    e.stopPropagation()
     e.preventDefault()
     setDropTarget(null)
+    if (busy) return
     let payload
     try {
       payload = JSON.parse(e.dataTransfer.getData(DND))
