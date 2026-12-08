@@ -198,12 +198,14 @@ test('injectEmbeddedFiles leaves files untouched when lookup misses', () => {
 - [ ] **Step 1: Write failing tests.**
   - `GET /api/notes` including a `.excalidraw` row → that row's `excerpt` is `''` (not a slice of JSON).
   - `backlinksFor` over a vault containing a large drawing → still returns correct backlinks (behavior guard; assert a note linking to a target resolves while a drawing is present and its body is never excerpted). A lighter assertion: a `.excalidraw` row contributes no excerpt and does not break backlinks.
+  - **`PUT /api/notes/:id` on a `.excalidraw` row whose JSON body contains text like `[[Fake]]` and `#notatag` → no `links` or `tags` rows are created for it** (i.e. `syncLinksTags` is skipped for drawing bodies). Contrast: the same `PUT` on a `.md` note WITH those tokens DOES create link/tag rows (regression guard).
 
 - [ ] **Step 2: Run tests, verify they fail.**
 
 - [ ] **Step 3: Implement.**
   - List + search mapping: `excerpt: isDrawingPath(r.rel_path) ? '' : makeExcerpt(r.body)`.
   - `backlinksFor`: when building the per-note `aliases`, skip `frontmatterMeta` for drawing rows (`isDrawingPath(n.rel_path) ? [] : frontmatterMeta(n.body).aliases`) so their large JSON bodies are never parsed. Drawings remain in the index (so they stay valid link targets) but contribute no aliases.
+  - `PUT /api/notes/:id` write path: guard the `if (bodyGiven) syncLinksTags(...)` call so it is skipped for drawing rows — `if (bodyGiven && !isDrawingPath(rel_path)) syncLinksTags(db, n.id, body)`. A drawing's JSON body must never populate `links`/`tags`. (Added per the Global Constraint; surfaced by the Task 2 review.)
 
 - [ ] **Step 4: Run tests, verify they pass.** `cd server && node --test`.
 
