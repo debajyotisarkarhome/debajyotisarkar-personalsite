@@ -10,12 +10,13 @@ const AUTOSAVE_MS = 800
 
 export default function NotesApp({ onLogout }) {
   const [notes, setNotes] = useState([])
+  const [tree, setTree] = useState({ folders: [], notes: [] }) // vault tree from /api/tree
   const [tags, setTags] = useState([])
   const [activeTag, setActiveTag] = useState(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null) // search results, or null when not searching
-  const [active, setActive] = useState(null) // full note { id, title, body, backlinks }
-  const [draft, setDraft] = useState({ title: '', body: '' })
+  const [active, setActive] = useState(null) // full note { id, name, folder, rel_path, body, backlinks }
+  const [draft, setDraft] = useState({ title: '', body: '', folder: '' })
   const [rev, setRev] = useState(0) // bumps when the title index changes
   const [mobileView, setMobileView] = useState('write') // 'write' | 'preview' (narrow screens)
   const [saving, setSaving] = useState(false)
@@ -26,14 +27,16 @@ export default function NotesApp({ onLogout }) {
   const dirtyRef = useRef(false)
   const timerRef = useRef(null)
 
-  const toIndexNote = (n) => ({ id: n.id, name: n.title, rel_path: `${n.title}.md`, folder: '' })
   const noteHref = useCallback((id) => `#note-${id}`, [])
+  // The list/search endpoints return `name`; the sidebar list renders `title`.
+  const toListItem = (n) => ({ ...n, title: n.name })
 
   const refreshAll = useCallback(async () => {
-    const [all, tg] = await Promise.all([api.listNotes(), api.tags()])
-    indexRef.current = buildNoteIndex(all.map(toIndexNote))
+    const [t, all, tg] = await Promise.all([api.getTree(), api.listNotes(), api.tags()])
+    indexRef.current = buildNoteIndex(t.notes)
+    setTree(t)
     setTags(tg)
-    setNotes(activeTag ? await api.listNotes(activeTag) : all)
+    setNotes((activeTag ? await api.listNotes(activeTag) : all).map(toListItem))
     setRev((r) => r + 1)
   }, [activeTag])
 
@@ -49,7 +52,7 @@ export default function NotesApp({ onLogout }) {
     }
     const t = setTimeout(async () => {
       try {
-        setResults(await api.search(query))
+        setResults((await api.search(query)).map(toListItem))
       } catch {
         setResults([])
       }
@@ -68,15 +71,25 @@ export default function NotesApp({ onLogout }) {
     setSaving(true)
     try {
       const updated = await api.updateNote(id, {
-        title: draftRef.current.title,
+        name: draftRef.current.title,
         body: draftRef.current.body,
+        folder: draftRef.current.folder,
       })
       setActive((cur) => (cur && cur.id === id ? { ...cur, ...updated } : cur))
-      indexRef.current = buildNoteIndex(
-        [...indexRef.current.notes.filter((x) => x.id !== id), toIndexNote({ id, title: updated.title })],
-      )
+      const entry = {
+        id,
+        name: updated.name,
+        folder: updated.folder,
+        rel_path: updated.rel_path,
+        updated_at: updated.updated_at,
+      }
+      indexRef.current = buildNoteIndex([
+        ...indexRef.current.notes.filter((x) => x.id !== id),
+        entry,
+      ])
+      setTree((cur) => ({ ...cur, notes: cur.notes.map((n) => (n.id === id ? entry : n)) }))
       setNotes((cur) =>
-        cur.map((n) => (n.id === id ? { ...n, title: updated.title } : n)),
+        cur.map((n) => (n.id === id ? { ...n, title: updated.name, rel_path: updated.rel_path } : n)),
       )
       setRev((r) => r + 1)
     } finally {
@@ -94,7 +107,7 @@ export default function NotesApp({ onLogout }) {
       await saveNow()
       const n = await api.getNote(id)
       activeIdRef.current = id
-      const d = { title: n.title, body: n.body }
+      const d = { title: n.name, body: n.body, folder: n.folder }
       draftRef.current = d
       dirtyRef.current = false
       setActive(n)
@@ -121,7 +134,7 @@ export default function NotesApp({ onLogout }) {
     await saveNow()
     setActiveTag(null)
     setQuery('')
-    const n = await api.createNote('Untitled')
+    const n = await api.createNote({ name: 'Untitled', folder: '' })
     await refreshAll()
     openNote(n.id)
   }, [saveNow, refreshAll, openNote])
@@ -134,8 +147,8 @@ export default function NotesApp({ onLogout }) {
     await api.deleteNote(id)
     activeIdRef.current = null
     setActive(null)
-    setDraft({ title: '', body: '' })
-    draftRef.current = { title: '', body: '' }
+    setDraft({ title: '', body: '', folder: '' })
+    draftRef.current = { title: '', body: '', folder: '' }
     await refreshAll()
   }, [refreshAll])
 
@@ -150,6 +163,11 @@ export default function NotesApp({ onLogout }) {
     async (e) => {
       const a = e.target.closest('a')
       if (!a) return
+      // Resolved links carry href="#note-<id>": never let the browser navigate/scroll.
+      const hrefId = (a.getAttribute('href') || '').startsWith('#note-')
+        ? a.getAttribute('href').slice('#note-'.length)
+        : null
+      if (hrefId) e.preventDefault()
       if (a.dataset.tag !== undefined) {
         e.preventDefault()
         setQuery('')
@@ -158,29 +176,29 @@ export default function NotesApp({ onLogout }) {
       }
       if (a.dataset.noteTitle !== undefined) {
         e.preventDefault()
-        const existing = a.dataset.noteId
+        const existing = a.dataset.noteId || hrefId
         if (existing) {
           openNote(existing)
         } else {
           await saveNow()
-          const n = await api.createNote(a.dataset.noteTitle)
+          const n = await api.createNote({ name: a.dataset.noteTitle, folder: active?.folder || '' })
           await refreshAll()
           openNote(n.id)
         }
       }
     },
-    [openNote, saveNow, refreshAll],
+    [openNote, saveNow, refreshAll, active],
   )
 
   const previewHtml = useMemo(
     () => renderMarkdown(draft.body, {
         noteIndex: indexRef.current,
-        fromPath: active ? `${draft.title}.md` : '',
-        attachmentUrl: (p) => p,
+        fromPath: active ? active.rel_path : '',
+        attachmentUrl: api.attachmentUrl,
         resolveNoteHref: noteHref,
       }),
-    // rev changes when the title index changes, re-resolving links.
-    [draft.body, rev, noteHref, active, draft.title],
+    // rev changes when the tree/index changes, re-resolving links.
+    [draft.body, rev, noteHref, active],
   )
 
   const selectTag = useCallback((tag) => {

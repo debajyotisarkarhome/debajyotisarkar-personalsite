@@ -3,12 +3,12 @@
 // backend; in prod, nginx does.
 const BASE = '/api'
 
-async function req(path, { method = 'GET', body } = {}) {
+async function req(path, { method = 'GET', body, formData } = {}) {
   const res = await fetch(BASE + path, {
     method,
     credentials: 'include',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    body: formData ?? (body ? JSON.stringify(body) : undefined),
   })
   if (!res.ok) {
     const err = new Error(`HTTP ${res.status}`)
@@ -25,10 +25,31 @@ export const api = {
   logout: () => req('/auth/logout', { method: 'POST' }),
   me: () => req('/auth/me'),
   listNotes: (tag) => req('/notes' + (tag ? `?tag=${encodeURIComponent(tag)}` : '')),
+  getTree: () => req('/tree'),
   getNote: (id) => req(`/notes/${id}`),
-  createNote: (title) => req('/notes', { method: 'POST', body: { title } }),
-  updateNote: (id, data) => req(`/notes/${id}`, { method: 'PUT', body: data }),
+  createNote: ({ name, folder = '' }) => req('/notes', { method: 'POST', body: { name, folder } }),
+  updateNote: (id, { name, body, folder }) =>
+    req(`/notes/${id}`, { method: 'PUT', body: { name, body, folder } }),
   deleteNote: (id) => req(`/notes/${id}`, { method: 'DELETE' }),
+  createFolder: (path) => req('/folders', { method: 'POST', body: { path } }),
+  renameFolder: (from, to) => req('/folders', { method: 'PUT', body: { from, to } }),
+  deleteFolder: (path) => req(`/folders?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+  importVault: (file, mode) => {
+    const fd = new FormData()
+    fd.append('mode', mode) // before the file so the server sees it while streaming
+    fd.append('file', file)
+    return req('/import', { method: 'POST', formData: fd })
+  },
+  // Same-origin GET; the auth cookie rides along. Encode each segment, keep '/'.
+  attachmentUrl: (relPath) =>
+    `${BASE}/attachments/by-path/${String(relPath).split('/').map(encodeURIComponent).join('/')}`,
+  // sel: { scope: 'vault' } | { scope: 'folder', folder } | { scope: 'note', note }
+  exportUrl: (sel) => {
+    let u = `${BASE}/export?scope=${encodeURIComponent(sel.scope)}`
+    if (sel.scope === 'folder') u += `&folder=${encodeURIComponent(sel.folder)}`
+    else if (sel.scope === 'note') u += `&note=${encodeURIComponent(sel.note)}`
+    return u
+  },
   search: (q) => req(`/search?q=${encodeURIComponent(q)}`),
   tags: () => req('/tags'),
 }
