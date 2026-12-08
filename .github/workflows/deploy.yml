@@ -29,6 +29,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Installs the backend's deps on the runner (Ubuntu, linux-x64, Node 20),
+      # which fetches the matching prebuilt native binaries for better-sqlite3
+      # and @node-rs/argon2 — the same platform/ABI the server runs.
+      - name: Install server dependencies
+        run: npm ci
+        working-directory: server
+
       - name: Configure SSH
         run: |
           mkdir -p "$HOME/.ssh"
@@ -45,3 +52,18 @@ jobs:
             -o IdentitiesOnly=yes \
             "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
             'set -e; sudo rm -rf /var/www/debajyotisarkar/*; sudo tar xzf - -C /var/www/debajyotisarkar; sudo chown -R www-data:www-data /var/www/debajyotisarkar; echo "deployed $(date -u)"'
+
+      # Ships server/ (code + node_modules, never the database) to /opt/dsnotes
+      # and restarts the service. Requires bootstrap.sh to have been run once.
+      # The database lives in /var/lib/dsnotes and is never touched here.
+      - name: Deploy backend
+        run: |
+          tar czf - \
+            --exclude='*.db' --exclude='*.db-shm' --exclude='*.db-wal' \
+            --exclude='./dev.db*' \
+            -C server . | ssh \
+            -i "$HOME/.ssh/deploy_key" \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o IdentitiesOnly=yes \
+            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
+            'set -e; sudo mkdir -p /opt/dsnotes; sudo find /opt/dsnotes -mindepth 1 -delete; sudo tar xzf - -C /opt/dsnotes; sudo chown -R dsnotes:dsnotes /opt/dsnotes; sudo systemctl restart dsnotes; echo "backend deployed $(date -u)"'

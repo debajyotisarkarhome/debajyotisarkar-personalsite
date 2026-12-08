@@ -1,0 +1,23 @@
+[Unit]
+Description=dsnotes — private notes API (Fastify + SQLite)
+After=network.target
+
+[Service]
+Type=simple
+User=dsnotes
+Group=dsnotes
+WorkingDirectory=/opt/dsnotes
+EnvironmentFile=/etc/dsnotes/dsnotes.env
+ExecStart=/usr/bin/node /opt/dsnotes/src/index.mjs
+Restart=on-failure
+RestartSec=2
+
+# Hardening: the service reads its code read-only and writes only the DB dir.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/dsnotes
+
+[Install]
+WantedBy=multi-user.target
