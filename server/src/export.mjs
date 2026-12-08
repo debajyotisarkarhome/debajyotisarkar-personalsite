@@ -3,6 +3,7 @@ import { zipSync } from 'fflate'
 import { readBlob } from './attachments.mjs'
 import { extractLinkTargets } from './parse.mjs'
 import { buildAttachmentIndex, resolveAttachment } from './resolve.mjs'
+import { attachmentDisposition } from './content-disposition.mjs'
 
 // Select rows under `p` using a byte-exact, `/`-boundary prefix (never LIKE).
 function underPrefix(db, table, p) {
@@ -83,8 +84,5 @@ export function exportFilename(db, sel) {
 
 // Content-Disposition with an ASCII fallback plus RFC 5987 filename* for Unicode.
 export function exportContentDisposition(db, sel) {
-  const full = exportFilename(db, sel)
-  const ascii = full.replace(/[^ -~]/g, '_').replace(/["\\]/g, '')
-  const enc = encodeURIComponent(full).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${enc}`
+  return attachmentDisposition(exportFilename(db, sel))
 }

@@ -35,3 +35,16 @@ test('missing -> 404, traversal -> 400, no cookie -> 401', async () => {
   assert.equal(r.statusCode, 401)
   await app.close()
 })
+
+test('non-ASCII attachment name downloads with RFC 5987 Content-Disposition', async () => {
+  const { app, db, attachDir, call } = await buildVaultApp()
+  upsertAttachment(db, attachDir, 'docs/レポート.pdf', Buffer.from('%PDF-1.4'))
+  const r = await call('GET', '/api/attachments/by-path/' + encodeURIComponent('docs/レポート.pdf').replace(/%2F/g, '/'))
+  assert.equal(r.statusCode, 200)
+  const cd = r.headers['content-disposition']
+  assert.match(cd, /^attachment; filename="[\x20-\x7e]*"/)
+  assert.ok(cd.includes("filename*=UTF-8''" + encodeURIComponent('レポート.pdf')), cd)
+  assert.equal(r.headers['x-content-type-options'], 'nosniff')
+  assert.equal(r.headers['content-security-policy'], "default-src 'none'; sandbox;")
+  await app.close()
+})

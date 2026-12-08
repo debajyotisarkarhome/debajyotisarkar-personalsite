@@ -35,7 +35,7 @@ test('wikilink via path, alias target and display alias', () => {
 })
 
 test('escaped \| alias (table style) resolves', () => {
-  const out = r('[[Foo\|shown]]')
+  const out = r('[[Foo\\|shown]]')
   assert.ok(out.includes('data-note-id="n1"') && out.includes('>shown<'), out)
 })
 

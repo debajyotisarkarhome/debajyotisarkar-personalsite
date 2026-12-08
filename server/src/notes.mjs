@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
+import { attachmentDisposition } from './content-disposition.mjs'
 import { exportContentDisposition, exportVault } from './export.mjs'
 import { importVault } from './import.mjs'
 import {
@@ -131,10 +132,6 @@ function backlinksFor(db, noteId) {
   }
   out.sort((a, b) => b.updated_at - a.updated_at)
   return out.map((b) => ({ id: b.id, name: b.name }))
-}
-
-function safeFilename(n) {
-  return [...String(n)].map((c) => (c < " " || c === "\"" || c === String.fromCharCode(92) ? "_" : c)).join("")
 }
 
 // Encapsulated (NOT fastify-plugin): the preHandler below guards only the
@@ -273,10 +270,7 @@ export async function notesRoutes(fastify, opts) {
       reply.header('Content-Type', row.mime)
     } else {
       reply.header('Content-Type', row.mime || 'application/octet-stream')
-      reply.header(
-        'Content-Disposition',
-        `attachment; filename="${safeFilename(row.name)}"`,
-      )
+      reply.header('Content-Disposition', attachmentDisposition(row.name))
       reply.header('Content-Security-Policy', "default-src 'none'; sandbox;")
     }
     return reply.send(buf)
