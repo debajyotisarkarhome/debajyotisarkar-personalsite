@@ -66,14 +66,16 @@ const noteForms = (rel) => {
   return l.endsWith('.md') ? [l, l.slice(0, -3)] : [l, l + '.md']
 }
 
+const NOTE_EXT = /\.(md|markdown|excalidraw)$/
+
 export function resolveLink(target, fromPath, index) {
   const t = normalizeTarget(target)
   if (!t) return null
   let hit
-  if (t.includes('/') || t.endsWith('.md')) {
-    // path-qualified: rel_path with/without .md, else rel_path ending with target
-    const tt = t.endsWith('.md') ? t.slice(0, -3) : t
-    hit = resolvePathQualified(tt, index.notes, (r) => [lc(r).replace(/\.md$/, '')], fromPath)
+  if (t.includes('/') || NOTE_EXT.test(t)) {
+    // path-qualified: rel_path with/without extension, else rel_path ending with target
+    const tt = t.replace(NOTE_EXT, '')
+    hit = resolvePathQualified(tt, index.notes, (r) => [lc(r).replace(NOTE_EXT, '')], fromPath)
   } else {
     hit = pick(index.byName.get(t) ?? [], fromPath)
   }

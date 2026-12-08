@@ -61,6 +61,15 @@ test('ambiguous: shallowest then lexicographic', () => {
   assert.equal(resolveLink('M', 'C/x.md', i2), 11)
 })
 
+test('excalidraw drawing resolves: bare, path-qualified, explicit extension', () => {
+  const d = { id: 'd1', name: 'Diagram', rel_path: 'Dir/Diagram.excalidraw', folder: 'Dir' }
+  const di = buildNoteIndex([n(1, 'Alpha.md'), n(2, 'Projects/Plan.md'), d])
+  assert.equal(resolveLink('Diagram', 'x.md', di), 'd1')
+  assert.equal(resolveLink('Dir/Diagram', 'x.md', di), 'd1')
+  assert.equal(resolveLink('Dir/Diagram.excalidraw', 'x.md', di), 'd1')
+  assert.equal(resolveLink('Projects/Plan.md', 'x.md', di), 2)
+})
+
 const atts = [
   { rel_path: 'img/pic.png', name: 'pic.png', folder: 'img' },
   { rel_path: 'A/dup.png', name: 'dup.png', folder: 'A' },
