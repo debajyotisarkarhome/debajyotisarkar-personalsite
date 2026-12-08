@@ -163,6 +163,31 @@ import, is simpler and faster.
   server-side). The client does not need it; it stores and reads native scene
   JSON.
 
+### Integration notes (settled — surfaced by a builder review of this spec against the code)
+
+These are concrete touch-points in the existing code. They have obvious defaults
+and change nothing the owner decided; recorded so the plan captures them.
+
+- **Extension-awareness.** `relPathFor` and the folder-rename path in
+  `server/src/notes.mjs`, and the note-index key forms in `src/notes/resolve.js`
+  and `server/src/resolve.mjs`, all assume `.md`. Make them extension-aware so a
+  `.excalidraw` row gets a correct rel_path, renames, and resolves as a wikilink
+  target.
+- **Create type.** `POST /notes` gains a way to say "drawing" (a `kind` or `ext`
+  parameter) so "New drawing" creates a `.excalidraw` row with the empty-scene
+  body.
+- **Request body limit.** A scene with embedded images exceeds Fastify's default
+  1 MiB body limit; raise the limit on the notes write routes so drawing saves
+  are not rejected.
+- **Skip markdown-only processing for scene bodies.** A `.excalidraw` body is JSON,
+  so skip `syncLinksTags`, `extractLinkTargets`, and `makeExcerpt` for it — they
+  would index junk `[[` / `#` text found inside the JSON.
+- **Keep drawings out of body-scanning paths.** Backlinks and any listing that
+  reads every note body should exclude drawings, so large scene bodies do not slow
+  those reads.
+- **Import name.** A `.excalidraw.md` source has both extensions stripped so the
+  drawing's name is `X`, not `X.excalidraw`.
+
 ## What's left to the builder
 
 - The exact `@excalidraw/excalidraw` version compatible with React 18, and the
