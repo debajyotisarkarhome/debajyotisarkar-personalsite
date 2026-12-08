@@ -20,9 +20,9 @@ async function buildApp() {
   const cookie = String(login.headers['set-cookie']).split(';')[0]
   const call = (method, url, payload) =>
     app.inject({ method, url, headers: { cookie }, payload })
-  async function seed(title, body) {
-    const id = (await call('POST', '/api/notes', { title })).json().id
-    await call('PUT', `/api/notes/${id}`, { title, body })
+  async function seed(name, body) {
+    const id = (await call('POST', '/api/notes', { name })).json().id
+    await call('PUT', `/api/notes/${id}`, { body })
     return id
   }
   return { app, call, seed }
@@ -35,7 +35,7 @@ test('search returns only notes matching the term', async () => {
   await seed('Three', 'beta only')
   const hits = (await call('GET', '/api/search?q=alpha')).json()
   assert.equal(hits.length, 2)
-  assert.deepEqual(hits.map((h) => h.title).sort(), ['One', 'Two'])
+  assert.deepEqual(hits.map((h) => h.name).sort(), ['One', 'Two'])
   await app.close()
 })
 
