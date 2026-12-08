@@ -112,6 +112,20 @@ export function sanitizeRelPath(p) {
   return out.length ? out.join('/') : null
 }
 
+// A note name reduced to a safe leaf filename stem: path separators flattened
+// to '-', control chars stripped, traversal/`.`/`..` rejected. Never returns a
+// value containing a path separator or a traversal segment. Falls back to
+// 'Untitled' when nothing safe remains. Shared by the migration backfill and
+// the write routes so a note `name` can never escape its folder.
+export function safeStem(name) {
+  const flat = String(name ?? '')
+    .replace(/[\\/]/g, '-')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1f]/g, '')
+    .trim()
+  return sanitizeRelPath(flat) || 'Untitled'
+}
+
 const MIME = {
   png: 'image/png',
   jpg: 'image/jpeg',

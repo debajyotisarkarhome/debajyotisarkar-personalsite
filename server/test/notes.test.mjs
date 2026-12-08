@@ -49,6 +49,42 @@ test('POST into a folder computes a nested rel_path', async () => {
   await app.close()
 })
 
+// A note name is a leaf filename: it must never contain a path separator or a
+// traversal segment, so rel_path can never escape the note's folder.
+function assertLeafRelPath(rel, folder = '') {
+  const segs = rel.split('/')
+  assert.ok(!segs.includes('..') && !segs.includes('.'), `rel_path has traversal: ${rel}`)
+  // for root folder the rel_path is a single segment (no nesting)
+  if (!folder) assert.ok(!rel.includes('/'), `root note should be a leaf: ${rel}`)
+}
+
+test('POST sanitizes a traversing name into a leaf rel_path', async () => {
+  const { app, call } = await buildNotesApp()
+  const created = (await call('POST', '/api/notes', { name: '../../x' })).json()
+  assertLeafRelPath(created.rel_path, created.folder)
+  assert.equal(created.folder, '')
+  assert.ok(!created.name.includes('/') && !created.name.includes('\\'))
+  await app.close()
+})
+
+test('POST with a slashed name does not create a nested path (no folder desync)', async () => {
+  const { app, call } = await buildNotesApp()
+  const created = (await call('POST', '/api/notes', { name: 'a/b' })).json()
+  assert.equal(created.folder, '')
+  assert.equal(created.rel_path, 'a-b.md')
+  assert.ok(!created.rel_path.includes('/'), 'root note must not be nested')
+  await app.close()
+})
+
+test('rename to a traversing name stays a leaf within the folder', async () => {
+  const { app, call } = await buildNotesApp()
+  const { id } = await makeNote(call, 'Safe')
+  const updated = (await call('PUT', `/api/notes/${id}`, { name: '../evil' })).json()
+  assertLeafRelPath(updated.rel_path, updated.folder)
+  assert.ok(!updated.name.includes('/') && !updated.name.includes('\\'))
+  await app.close()
+})
+
 test('PUT parses links and tags; tag filter finds the note', async () => {
   const { app, db, call } = await buildNotesApp()
   const { id } = await makeNote(call, 'A', 'see [[Other]] #x')

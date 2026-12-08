@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { extractLinkTargets, extractTags, frontmatterMeta, makeExcerpt, sanitizeRelPath } from './parse.mjs'
+import {
+  extractLinkTargets,
+  extractTags,
+  frontmatterMeta,
+  makeExcerpt,
+  safeStem,
+  sanitizeRelPath,
+} from './parse.mjs'
 import { buildNoteIndex, resolveLink } from './resolve.mjs'
 
 // rel_path for a note in `folder` named `name`. Root folder is ''.
@@ -160,7 +167,8 @@ export async function notesRoutes(fastify, opts) {
   })
 
   fastify.post('/api/notes', async (req, reply) => {
-    const name = String(req.body?.name ?? '').trim() || 'Untitled'
+    // name is a leaf filename, never a path: safeStem strips separators/traversal.
+    const name = safeStem(req.body?.name)
     const folder = cleanFolder(req.body?.folder)
     const rel_path = uniqueRelPath(db, relPathFor(folder, name))
     ensureFolder(db, folder)
@@ -188,7 +196,11 @@ export async function notesRoutes(fastify, opts) {
     const n = db.prepare('SELECT * FROM notes WHERE id = ?').get(req.params.id)
     if (!n) return reply.code(404).send({ error: 'not found' })
 
-    const name = req.body?.name != null ? String(req.body.name).trim() || n.name : n.name
+    // A blank name means "no change"; a non-blank one is sanitized to a leaf.
+    const name =
+      req.body?.name != null && String(req.body.name).trim()
+        ? safeStem(req.body.name)
+        : n.name
     const folder = req.body?.folder != null ? cleanFolder(req.body.folder) : n.folder
     const bodyGiven = req.body?.body != null
     const body = bodyGiven ? String(req.body.body) : n.body

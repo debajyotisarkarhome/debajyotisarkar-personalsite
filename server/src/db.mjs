@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { sanitizeRelPath } from './parse.mjs'
+import { safeStem } from './parse.mjs'
 
 // Opens (and migrates) the notes database. `path` may be a file path or
 // ':memory:' for tests. WAL mode keeps reads fast under the single writer.
@@ -73,18 +73,6 @@ function baselineV1(db) {
       INSERT INTO notes_fts(rowid, title, body) VALUES (new.rowid, new.title, new.body);
     END;
   `)
-}
-
-// Filename stem from a note name: POSIX-safe, path separators flattened so a
-// backfilled name can never climb out of the vault root. Falls back to a
-// sensible default so rel_path is always buildable.
-function safeStem(name) {
-  const flat = String(name ?? '')
-    .replace(/[\\/]/g, '-')
-    .replace(/[\x00-\x1f]/g, '')
-    .trim()
-  const safe = sanitizeRelPath(flat)
-  return safe || 'Untitled'
 }
 
 // Insert ` 1`, ` 2`, ... before the extension of the last path segment.
