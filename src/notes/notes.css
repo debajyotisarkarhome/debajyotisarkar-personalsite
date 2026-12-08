@@ -545,3 +545,213 @@
     animation: none !important;
   }
 }
+
+/* ---------- folder tree ---------- */
+.ft {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ft-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ft-target {
+  flex: 1;
+  min-width: 0;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: var(--n-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ft-target code {
+  color: var(--n-cyan);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ft-tb {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.72rem;
+}
+
+.ft-error {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--n-danger);
+}
+
+.ft-root {
+  border: 1px dashed transparent;
+  border-radius: 7px;
+  min-height: 2rem;
+}
+.ft-root.is-drop {
+  border-color: var(--n-cyan);
+}
+
+.ft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ft-row {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding-right: 0.25rem;
+}
+.ft-row:hover,
+.ft-row:focus-within {
+  background: var(--n-panel-2);
+}
+.ft-row.is-selected {
+  border-color: var(--n-line-2);
+}
+.ft-row.is-active {
+  background: var(--n-panel-2);
+  border-color: var(--n-line-2);
+  box-shadow: inset 2px 0 0 var(--n-amber);
+}
+.ft-row.is-drop {
+  border-color: var(--n-cyan);
+  background: rgba(83, 198, 230, 0.1);
+}
+
+.ft-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 0.85rem;
+  padding: 0.38rem 0.2rem;
+  cursor: pointer;
+  border-radius: 5px;
+}
+.ft-label:focus-visible,
+.ft-act:focus-visible,
+.ft-input:focus-visible,
+.ft-move-select:focus-visible {
+  outline: 2px solid var(--n-cyan);
+  outline-offset: 1px;
+}
+.ft-folder .ft-name {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+}
+.ft-note .ft-name {
+  font-weight: 400;
+}
+.ft-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ft-glyph {
+  width: 0.9rem;
+  text-align: center;
+  color: var(--n-amber);
+  flex: none;
+}
+.ft-note .ft-glyph {
+  color: var(--n-muted);
+}
+.ft-count {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.66rem;
+  color: var(--n-muted);
+}
+
+.ft-actions {
+  display: none;
+  gap: 0.15rem;
+  flex: none;
+}
+.ft-row:hover .ft-actions,
+.ft-row:focus-within .ft-actions {
+  display: inline-flex;
+}
+.ft-act {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: 0.64rem;
+  color: var(--n-muted);
+  background: transparent;
+  border: 1px solid var(--n-line);
+  border-radius: 4px;
+  padding: 0.12rem 0.3rem;
+  cursor: pointer;
+}
+.ft-act:hover:not(:disabled) {
+  color: var(--n-text);
+  border-color: var(--n-line-2);
+}
+.ft-act-danger:hover:not(:disabled),
+.ft-act-danger.is-armed {
+  color: var(--n-danger);
+  border-color: var(--n-danger);
+  background: rgba(242, 114, 106, 0.14);
+}
+.ft-act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ft-inline {
+  padding: 0.2rem 0.2rem 0.2rem 0.35rem;
+}
+.ft-input,
+.ft-move-select {
+  width: 100%;
+  background: var(--n-bg);
+  border: 1px solid var(--n-cyan);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  color: var(--n-text);
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+
+.ft-confirm {
+  margin: 0.25rem 0.2rem 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--n-danger);
+  border-radius: 7px;
+  background: rgba(242, 114, 106, 0.08);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+.ft-confirm p {
+  margin: 0 0 0.5rem;
+}
+.ft-confirm code {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--n-amber);
+}
+.ft-confirm-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+/* touch / no-hover devices: keep actions reachable */
+@media (hover: none) {
+  .ft-actions {
+    display: inline-flex;
+  }
+}

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from './api.js'
 import { renderMarkdown } from './markdown.js'
 import NoteList from './NoteList.jsx'
+import FolderTree from './FolderTree.jsx'
 import Editor from './Editor.jsx'
 import Backlinks from './Backlinks.jsx'
 import { buildNoteIndex } from './resolve.js'
@@ -206,6 +207,74 @@ export default function NotesApp({ onLogout }) {
     setActiveTag((cur) => (cur === tag ? null : tag))
   }, [])
 
+  const clearActive = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = null
+    dirtyRef.current = false
+    activeIdRef.current = null
+    draftRef.current = { title: '', body: '', folder: '' }
+    setActive(null)
+    setDraft(draftRef.current)
+  }, [])
+
+  // Re-sync the open note after a tree mutation (its name/folder/rel_path may have changed).
+  const reloadActive = useCallback(async () => {
+    const id = activeIdRef.current
+    if (!id) return
+    try {
+      const n = await api.getNote(id)
+      const d = { title: n.name, body: n.body, folder: n.folder }
+      draftRef.current = d
+      dirtyRef.current = false
+      setActive(n)
+      setDraft(d)
+    } catch (e) {
+      if (e.status === 404) clearActive()
+      else throw e
+    }
+  }, [clearActive])
+
+  // Run a tree mutation: flush pending edits first, then refresh tree + open note.
+  const mutate = useCallback(
+    async (fn) => {
+      await saveNow()
+      const r = await fn()
+      await refreshAll()
+      await reloadActive()
+      return r
+    },
+    [saveNow, refreshAll, reloadActive],
+  )
+
+  const treeActions = useMemo(
+    () => ({
+      select: (id) => openNote(id),
+      createNote: async (folder, name) => {
+        const n = await mutate(() => api.createNote({ name, folder }))
+        openNote(n.id)
+      },
+      createFolder: (path) => mutate(() => api.createFolder(path)),
+      renameNote: (id, name) =>
+        mutate(async () => {
+          const n = await api.getNote(id)
+          await api.updateNote(id, { name, body: n.body, folder: n.folder })
+        }),
+      moveNote: (id, folder) =>
+        mutate(async () => {
+          const n = await api.getNote(id)
+          await api.updateNote(id, { name: n.name, body: n.body, folder })
+        }),
+      deleteNote: (id) =>
+        mutate(async () => {
+          if (activeIdRef.current === id) clearActive()
+          await api.deleteNote(id)
+        }),
+      renameFolder: (from, to) => mutate(() => api.renameFolder(from, to)),
+      deleteFolder: (path) => mutate(() => api.deleteFolder(path)),
+    }),
+    [mutate, openNote, clearActive],
+  )
+
   const displayed = results !== null ? results : notes
 
   return (
@@ -222,6 +291,7 @@ export default function NotesApp({ onLogout }) {
         onTag={selectTag}
         onNew={newNote}
         onLogout={onLogout}
+        treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} />}
       />
       {active ? (
         <>

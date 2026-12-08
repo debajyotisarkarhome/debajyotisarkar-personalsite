@@ -1,4 +1,5 @@
-// Left pane: search, tag filter, new-note action, and the note list itself.
+// Left pane: search, tag filter, new-note action, and either the folder tree
+// (treeSlot, when browsing) or the flat list (search results / tag filter).
 export default function NoteList({
   notes,
   searching,
@@ -11,6 +12,7 @@ export default function NoteList({
   onTag,
   onNew,
   onLogout,
+  treeSlot,
 }) {
   return (
     <aside className="notes-sidebar">
@@ -45,6 +47,9 @@ export default function NoteList({
         </div>
       )}
 
+      {treeSlot && !searching && !activeTag ? (
+        <div className="notes-list">{treeSlot}</div>
+      ) : (
       <div className="notes-list">
         {notes.length === 0 && (
           <p className="notes-list-empty">{searching ? 'No matches.' : 'No notes yet.'}</p>
@@ -60,6 +65,7 @@ export default function NoteList({
           </button>
         ))}
       </div>
+      )}
 
       <div className="notes-sidebar-foot">
         <button className="notes-btn notes-btn-ghost" onClick={onLogout}>
