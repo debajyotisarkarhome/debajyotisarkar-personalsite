@@ -90,3 +90,14 @@ test('deleteAttachmentsUnder does not match sibling prefixes; bad relPath reject
     assert.throws(() => upsertAttachment(db, dir, '../evil', Buffer.from('3')))
   } finally { done() }
 })
+
+test('deleteAttachmentsUnder prefix match is case-sensitive', () => {
+  const { dir, db, done } = setup()
+  try {
+    upsertAttachment(db, dir, 'Img/a.png', Buffer.from('A'))
+    upsertAttachment(db, dir, 'img/b.png', Buffer.from('B'))
+    deleteAttachmentsUnder(db, dir, 'Img')
+    const rows = db.prepare('SELECT rel_path FROM attachments').all().map((r) => r.rel_path)
+    assert.deepEqual(rows, ['img/b.png'])
+  } finally { done() }
+})

@@ -61,10 +61,10 @@ export function upsertAttachment(db, dir, relPath, buf) {
 export function deleteAttachmentsUnder(db, dir, prefix) {
   const p = sanitizeRelPath(prefix)
   if (!p) return
-  const esc = p.replace(/[\\%_]/g, (c) => '\\' + c)
+  const pre = p + '/'
   const rows = db
-    .prepare("SELECT id, sha256 FROM attachments WHERE rel_path = ? OR rel_path LIKE ? ESCAPE '\\'")
-    .all(p, esc + '/%')
+    .prepare('SELECT id, sha256 FROM attachments WHERE rel_path = ? OR substr(rel_path, 1, ?) = ?')
+    .all(p, pre.length, pre)
   const del = db.prepare('DELETE FROM attachments WHERE id = ?')
   for (const r of rows) del.run(r.id)
   for (const sha of new Set(rows.map((r) => r.sha256))) gcIfOrphan(db, dir, sha)
