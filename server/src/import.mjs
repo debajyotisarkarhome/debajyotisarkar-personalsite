@@ -1,7 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate'
-import { parseFrontmatter, sanitizeRelPath, splitFrontmatter } from './parse.mjs'
+import {
+  mimeFromExt,
+  parseFrontmatter,
+  sanitizeRelPath,
+  splitFrontmatter,
+} from './parse.mjs'
+import {
+  drawingStem,
+  injectEmbeddedFiles,
+  isDrawingPath,
+  isExcalidrawMarkdown,
+  parseDrawingBlock,
+  parseEmbeddedFiles,
+  toDrawingRelPath,
+} from './excalidraw.mjs'
 import { gcIfOrphan, upsertAttachment } from './attachments.mjs'
 import { ensureFolder, syncLinksTags } from './notes.mjs'
 
@@ -99,6 +113,26 @@ function importNote(db, rel, folder, data, result) {
   result.notes += 1
 }
 
+// Store a drawing (scene JSON body) as a notes row. Upsert by rel_path like
+// importNote, but no frontmatter and no link/tag extraction.
+function importDrawing(db, rel, folder, sceneJson, result) {
+  const name = drawingStem(rel)
+  const now = Date.now()
+  const existing = db.prepare('SELECT id FROM notes WHERE rel_path = ?').get(rel)
+  if (existing) {
+    db.prepare(
+      'UPDATE notes SET name=?, folder=?, body=?, frontmatter=NULL, updated_at=? WHERE id=?',
+    ).run(name, folder, sceneJson, now, existing.id)
+    result.warnings.push(`overwrote drawing ${rel}`)
+  } else {
+    db.prepare(
+      'INSERT INTO notes (id, name, folder, rel_path, body, frontmatter, created_at, updated_at) ' +
+        'VALUES (?,?,?,?,?,NULL,?,?)',
+    ).run(randomUUID(), name, folder, rel, sceneJson, now, now)
+  }
+  result.drawings += 1
+}
+
 // Import an attachment; returns the replaced blob's sha (if any) so the caller
 // can GC it AFTER the transaction commits.
 function importAttachment(db, attachDir, rel, data, result) {
@@ -136,7 +170,7 @@ export function importVault(db, dataDir, zipBuf, mode = 'merge', opts = {}) {
   // throws here and never touches the DB.
   const rawEntries = readZipEntries(zipBuf, maxEntries, maxTotalUncompressed)
 
-  const result = { notes: 0, attachments: 0, folders: 0, skipped: 0, warnings: [] }
+  const result = { notes: 0, drawings: 0, attachments: 0, folders: 0, skipped: 0, warnings: [] }
   const orphanCandidates = [] // shas to gcIfOrphan after commit
 
   const tx = db.transaction(() => {
@@ -150,6 +184,20 @@ export function importVault(db, dataDir, zipBuf, mode = 'merge', opts = {}) {
         acc = acc ? `${acc}/${seg}` : seg
         folderSet.add(acc)
       }
+    }
+
+    // Embedded-image lookup: lowercased basename -> bytes. A link may carry a
+    // `|alias` or `#anchor` suffix, which is stripped before matching.
+    const byBasename = new Map()
+    for (const e of rawEntries) {
+      const r = sanitizeRelPath(e.name.replace(/\\/g, '/'))
+      if (r && !e.name.endsWith('/')) byBasename.set(r.split('/').pop().toLowerCase(), e.data)
+    }
+    const lookup = (link) => {
+      const clean = String(link).split('|')[0].split('#')[0].trim()
+      const base = clean.split('/').pop().toLowerCase()
+      const data = byBasename.get(base)
+      return data ? { data, mime: mimeFromExt(base) } : null
     }
 
     for (const entry of rawEntries) {
@@ -171,9 +219,39 @@ export function importVault(db, dataDir, zipBuf, mode = 'merge', opts = {}) {
       const slash = rel.lastIndexOf('/')
       const folder = slash === -1 ? '' : rel.slice(0, slash)
       addFolder(folder)
-      if (/\.(md|markdown)$/i.test(rel)) {
-        importNote(db, rel, folder, entry.data, result)
-      } else {
+      let handled = false
+      if (isDrawingPath(rel)) {
+        const text = entry.data.toString('utf8')
+        let ok = false
+        try {
+          JSON.parse(text)
+          ok = true
+        } catch {
+          /* not scene JSON — fall back to attachment */
+        }
+        if (ok) {
+          importDrawing(db, rel, folder, text, result)
+          handled = true
+        }
+      } else if (/\.(md|markdown)$/i.test(rel)) {
+        const text = entry.data.toString('utf8')
+        const fm = parseFrontmatter(splitFrontmatter(text).frontmatter)
+        if (isExcalidrawMarkdown(fm)) {
+          const scene = parseDrawingBlock(text)
+          if (scene) {
+            injectEmbeddedFiles(scene, parseEmbeddedFiles(text), lookup)
+            importDrawing(db, toDrawingRelPath(rel), folder, JSON.stringify(scene), result)
+            handled = true
+          } else {
+            result.warnings.push(`undecodable drawing, imported as note: ${rel}`)
+          }
+        }
+        if (!handled) {
+          importNote(db, rel, folder, entry.data, result)
+          handled = true
+        }
+      }
+      if (!handled) {
         const replaced = importAttachment(db, attachDir, rel, entry.data, result)
         if (replaced) orphanCandidates.push(replaced)
       }

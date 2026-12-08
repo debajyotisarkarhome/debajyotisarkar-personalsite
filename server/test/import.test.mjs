@@ -192,3 +192,91 @@ test('POST /api/import end-to-end merges a vault through multipart', async () =>
   assert.ok(db.prepare("SELECT 1 FROM notes WHERE rel_path='A/note.md'").get())
   await app.close()
 })
+
+// ---- Excalidraw drawings ----
+import LZString from 'lz-string'
+
+const SCENE = { type: 'excalidraw', version: 2, elements: [{ id: 'a', type: 'rectangle' }], appState: {}, files: {} }
+function excalidrawMd(scene, { embedded = '', corrupt = false } = {}) {
+  let b64 = LZString.compressToBase64(JSON.stringify(scene))
+  // Obsidian wraps the base64 across lines (with stray spaces)
+  b64 = b64.replace(/(.{40})/g, '$1\n  ')
+  if (corrupt) b64 = '!!not valid compressed data!!'
+  return (
+    '---\nexcalidraw-plugin: parsed\ntags: [excalidraw]\n---\n' +
+    'Some text\n\n# Excalidraw Data\n\n## Text Elements\n%%\n' +
+    `## Embedded Files\n${embedded}\n\n%%\n## Drawing\n\`\`\`compressed-json\n${b64}\n\`\`\`\n%%\n`
+  )
+}
+const rows = (db) => db.prepare('SELECT * FROM notes ORDER BY rel_path').all()
+
+test('excalidraw .md (multiline compressed-json) imports as a .excalidraw drawing', () => {
+  const { db, dataDir } = freshVault()
+  const res = importVault(db, dataDir, zipOf({ 'sub/My Draw.excalidraw.md': enc(excalidrawMd(SCENE)) }))
+  assert.equal(res.drawings, 1)
+  assert.equal(res.notes, 0)
+  const r = rows(db)
+  assert.equal(r.length, 1)
+  assert.equal(r[0].rel_path, 'sub/My Draw.excalidraw')
+  assert.equal(r[0].name, 'My Draw')
+  assert.equal(r[0].folder, 'sub')
+  assert.equal(r[0].frontmatter, null)
+  assert.equal(JSON.parse(r[0].body).type, 'excalidraw')
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM tags').get().c, 0)
+})
+
+test('excalidraw embedded images are folded into scene.files (alias/anchor stripped)', () => {
+  const { db, dataDir } = freshVault()
+  const md = excalidrawMd(SCENE, { embedded: 'f1: [[pic.png]]\nf2: [[Pasted Image.PNG|200]]\nf3: [[x.png#anchor]]\nf4: [[gone.png]]' })
+  const res = importVault(db, dataDir, zipOf({
+    'd.excalidraw.md': enc(md),
+    'assets/pic.png': new Uint8Array([1, 2, 3]),
+    'assets/pasted image.png': new Uint8Array([4, 5]),
+    'x.png': new Uint8Array([6]),
+  }))
+  assert.equal(res.drawings, 1)
+  const scene = JSON.parse(rows(db).find((r) => r.rel_path === 'd.excalidraw').body)
+  assert.equal(scene.files.f1.dataURL, 'data:image/png;base64,' + Buffer.from([1, 2, 3]).toString('base64'))
+  assert.equal(scene.files.f2.dataURL, 'data:image/png;base64,' + Buffer.from([4, 5]).toString('base64'))
+  assert.equal(scene.files.f3.mimeType, 'image/png')
+  assert.equal(scene.files.f4, undefined) // absent image: still imports
+})
+
+test('native .excalidraw entry is stored unchanged as a drawing', () => {
+  const { db, dataDir } = freshVault()
+  const raw = JSON.stringify(SCENE, null, 2)
+  const res = importVault(db, dataDir, zipOf({ 'n/plain.excalidraw': enc(raw) }))
+  assert.equal(res.drawings, 1)
+  assert.equal(res.attachments, 0)
+  const r = rows(db)[0]
+  assert.equal(r.rel_path, 'n/plain.excalidraw')
+  assert.equal(r.name, 'plain')
+  assert.equal(r.body, raw)
+})
+
+test('native .excalidraw with invalid JSON falls back to an attachment', () => {
+  const { db, dataDir } = freshVault()
+  const res = importVault(db, dataDir, zipOf({ 'bad.excalidraw': enc('not json') }))
+  assert.equal(res.drawings, 0)
+  assert.equal(res.attachments, 1)
+})
+
+test('corrupt Drawing block imports as a plain note with a warning; import succeeds', () => {
+  const { db, dataDir } = freshVault()
+  const res = importVault(db, dataDir, zipOf({
+    'bad.excalidraw.md': enc(excalidrawMd(SCENE, { corrupt: true })),
+    'ok.md': enc('# ok\n'),
+  }))
+  assert.equal(res.drawings, 0)
+  assert.equal(res.notes, 2)
+  assert.ok(res.warnings.some((w) => w.includes('bad.excalidraw.md')))
+  assert.ok(rows(db).some((r) => r.rel_path === 'bad.excalidraw.md'))
+})
+
+test('normal .md note is still a note (regression)', () => {
+  const { db, dataDir } = freshVault()
+  const res = importVault(db, dataDir, zipOf({ 'n.md': enc('---\ntitle: x\n---\nhello #tag\n') }))
+  assert.equal(res.notes, 1)
+  assert.equal(res.drawings, 0)
+  assert.equal(rows(db)[0].rel_path, 'n.md')
+})
