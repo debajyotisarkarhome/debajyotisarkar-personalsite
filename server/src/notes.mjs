@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
+import { emptyScene, isDrawingPath } from './excalidraw.mjs'
 import { attachmentDisposition } from './content-disposition.mjs'
 import { exportContentDisposition, exportVault } from './export.mjs'
 import { importVault } from './import.mjs'
@@ -18,9 +19,15 @@ import {
 import { buildNoteIndex, resolveLink } from './resolve.mjs'
 
 // rel_path for a note in `folder` named `name`. Root folder is ''.
-export function relPathFor(folder, name) {
-  return folder ? `${folder}/${name}.md` : `${name}.md`
+export function relPathFor(folder, name, ext = '.md') {
+  return folder ? `${folder}/${name}${ext}` : `${name}${ext}`
 }
+
+// A drawing is a note whose rel_path ends .excalidraw; everything else is .md.
+const extOf = (rel) => (isDrawingPath(rel) ? '.excalidraw' : '.md')
+
+// Embedded-image scenes exceed Fastify's default 1 MiB; scoped to note writes.
+const NOTE_BODY_LIMIT = 32 * 1024 * 1024
 
 // Insert a folder row for `path` and every ancestor (idempotent).
 export function ensureFolder(db, path) {
@@ -173,25 +180,30 @@ export async function notesRoutes(fastify, opts) {
     return { ...n, backlinks: backlinksFor(db, n.id) }
   })
 
-  fastify.post('/api/notes', async (req, reply) => {
+  fastify.post('/api/notes', { bodyLimit: NOTE_BODY_LIMIT }, async (req, reply) => {
     // name is a leaf filename, never a path: safeStem strips separators/traversal.
     const name = safeStem(req.body?.name)
     const folder = cleanFolder(req.body?.folder)
-    const rel_path = uniqueRelPath(db, relPathFor(folder, name))
+    const isDrawing = req.body?.kind === 'drawing'
+    const rel_path = uniqueRelPath(
+      db,
+      relPathFor(folder, name, isDrawing ? '.excalidraw' : '.md'),
+    )
+    const body = isDrawing ? emptyScene() : ''
     ensureFolder(db, folder)
     const now = Date.now()
     const id = randomUUID()
     db.prepare(
       'INSERT INTO notes (id, name, folder, rel_path, body, created_at, updated_at) ' +
         'VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(id, name, folder, rel_path, '', now, now)
+    ).run(id, name, folder, rel_path, body, now, now)
     reply.code(201)
     return {
       id,
       name,
       folder,
       rel_path,
-      body: '',
+      body,
       frontmatter: null,
       created_at: now,
       updated_at: now,
@@ -199,7 +211,7 @@ export async function notesRoutes(fastify, opts) {
     }
   })
 
-  fastify.put('/api/notes/:id', async (req, reply) => {
+  fastify.put('/api/notes/:id', { bodyLimit: NOTE_BODY_LIMIT }, async (req, reply) => {
     const n = db.prepare('SELECT * FROM notes WHERE id = ?').get(req.params.id)
     if (!n) return reply.code(404).send({ error: 'not found' })
 
@@ -214,7 +226,7 @@ export async function notesRoutes(fastify, opts) {
 
     let rel_path = n.rel_path
     if (name !== n.name || folder !== n.folder) {
-      rel_path = uniqueRelPath(db, relPathFor(folder, name))
+      rel_path = uniqueRelPath(db, relPathFor(folder, name, extOf(n.rel_path)))
       ensureFolder(db, folder)
     }
 
@@ -322,7 +334,7 @@ export async function notesRoutes(fastify, opts) {
       for (const r of folderRows) upF.run(swap(r.path), now, r.id)
       for (const r of noteRows) {
         const f = swap(r.folder)
-        upN.run(f, relPathFor(f, r.name), r.id)
+        upN.run(f, relPathFor(f, r.name, extOf(r.rel_path)), r.id)
       }
       for (const r of attRows) {
         const f = swap(r.folder)

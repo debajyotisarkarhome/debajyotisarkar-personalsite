@@ -160,3 +160,56 @@ test('delete removes the note cleanly and leaves backlinkers dangling', async ()
   assert.equal(resolveTitle(db, 'Other'), null)
   await app.close()
 })
+
+test('POST kind=drawing creates a .excalidraw note with an empty scene body', async () => {
+  const { app, call } = await buildNotesApp()
+  const res = await call('POST', '/api/notes', { name: 'Sketch', kind: 'drawing' })
+  assert.equal(res.statusCode, 201)
+  const n = res.json()
+  assert.ok(n.rel_path.endsWith('.excalidraw'))
+  assert.equal(n.name, 'Sketch')
+  assert.equal(JSON.parse(n.body).type, 'excalidraw')
+  const got = (await call('GET', `/api/notes/${n.id}`)).json()
+  assert.equal(JSON.parse(got.body).type, 'excalidraw')
+  await app.close()
+})
+
+test('POST without kind still creates a .md note with an empty body', async () => {
+  const { app, call } = await buildNotesApp()
+  const n = (await call('POST', '/api/notes', { name: 'Plain' })).json()
+  assert.ok(n.rel_path.endsWith('.md'))
+  assert.equal(n.body, '')
+  await app.close()
+})
+
+test('moving a .excalidraw note keeps its extension', async () => {
+  const { app, call } = await buildNotesApp()
+  const n = (await call('POST', '/api/notes', { name: 'Sketch', kind: 'drawing' })).json()
+  const moved = (await call('PUT', `/api/notes/${n.id}`, { folder: 'Art' })).json()
+  assert.equal(moved.rel_path, 'Art/Sketch.excalidraw')
+  const renamed = (await call('PUT', `/api/notes/${n.id}`, { name: 'Doodle' })).json()
+  assert.equal(renamed.rel_path, 'Art/Doodle.excalidraw')
+  await app.close()
+})
+
+test('renaming a folder preserves each note extension', async () => {
+  const { app, call } = await buildNotesApp()
+  const d = (await call('POST', '/api/notes', { name: 'Sketch', kind: 'drawing', folder: 'A' })).json()
+  const m = (await call('POST', '/api/notes', { name: 'Doc', folder: 'A' })).json()
+  const r = await call('PUT', '/api/folders', { from: 'A', to: 'Z' })
+  assert.equal(r.statusCode, 200)
+  assert.equal((await call('GET', `/api/notes/${d.id}`)).json().rel_path, 'Z/Sketch.excalidraw')
+  assert.equal((await call('GET', `/api/notes/${m.id}`)).json().rel_path, 'Z/Doc.md')
+  await app.close()
+})
+
+test('PUT accepts a ~2 MiB body (above the default 1 MiB limit)', async () => {
+  const { app, call } = await buildNotesApp()
+  const n = (await call('POST', '/api/notes', { name: 'Big', kind: 'drawing' })).json()
+  const body = '{"big":"' + 'x'.repeat(2 * 1024 * 1024) + '"}'
+  const res = await call('PUT', `/api/notes/${n.id}`, { body })
+  assert.equal(res.statusCode, 200)
+  const got = (await call('GET', `/api/notes/${n.id}`)).json()
+  assert.equal(got.body, body)
+  await app.close()
+})
