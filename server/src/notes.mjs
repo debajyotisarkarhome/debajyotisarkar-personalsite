@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
+import { exportFilename, exportVault } from './export.mjs'
 import { importVault } from './import.mjs'
 import {
   extractLinkTargets,
@@ -359,6 +360,28 @@ export async function notesRoutes(fastify, opts) {
       throw e
     }
     return { ok: true }
+  })
+
+  // Zip export of a note, folder, or the whole vault (auth via the hook above).
+  fastify.get('/api/export', async (req, reply) => {
+    const scope = req.query?.scope
+    let sel
+    if (scope === 'vault') sel = { scope }
+    else if (scope === 'folder') {
+      const p = cleanFolder(req.query?.folder)
+      if (!p) return reply.code(400).send({ error: 'invalid folder' })
+      sel = { scope, path: p }
+    } else if (scope === 'note') {
+      const id = String(req.query?.note ?? '')
+      if (!db.prepare('SELECT 1 FROM notes WHERE id = ?').get(id)) {
+        return reply.code(404).send({ error: 'not found' })
+      }
+      sel = { scope, id }
+    } else return reply.code(400).send({ error: 'invalid scope' })
+    const buf = exportVault(db, opts.dataDir ?? '.', sel)
+    reply.header('Content-Type', 'application/zip')
+    reply.header('Content-Disposition', `attachment; filename="${exportFilename(db, sel)}"`)
+    return reply.send(buf)
   })
 
   // One-shot Obsidian vault import. The upload is buffered to a temp file under
