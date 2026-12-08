@@ -213,3 +213,37 @@ test('PUT accepts a ~2 MiB body (above the default 1 MiB limit)', async () => {
   assert.equal(got.body, body)
   await app.close()
 })
+
+test('GET /api/notes gives a drawing an empty excerpt; GET /api/search too', async () => {
+  const { app, call } = await buildNotesApp()
+  const d = (await call('POST', '/api/notes', { name: 'Sketchy', kind: 'drawing' })).json()
+  await call('PUT', `/api/notes/${d.id}`, { body: '{"elements":[],"note":"zebra"}' })
+  const list = (await call('GET', '/api/notes')).json()
+  assert.equal(list.find((r) => r.id === d.id).excerpt, '')
+  const hits = (await call('GET', '/api/search?q=Sketchy')).json()
+  assert.equal(hits.find((r) => r.id === d.id).excerpt, '')
+  await app.close()
+})
+
+test('PUT on a drawing never populates links/tags; a .md note still does', async () => {
+  const { app, db, call } = await buildNotesApp()
+  const d = (await call('POST', '/api/notes', { name: 'Board', kind: 'drawing' })).json()
+  await call('PUT', `/api/notes/${d.id}`, { body: '{"t":"[[Fake]] #notatag"}' })
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM links WHERE source_id = ?').get(d.id).c, 0)
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM tags WHERE note_id = ?').get(d.id).c, 0)
+  const m = await makeNote(call, 'Plain', '[[Fake]] #realtag')
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM links WHERE source_id = ?').get(m.id).c, 1)
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM tags WHERE note_id = ?').get(m.id).c, 1)
+  await app.close()
+})
+
+test('backlinks still resolve with a drawing in the vault', async () => {
+  const { app, call } = await buildNotesApp()
+  const target = await makeNote(call, 'Target')
+  await makeNote(call, 'Linker', 'see [[Target]]')
+  const d = (await call('POST', '/api/notes', { name: 'Pic', kind: 'drawing' })).json()
+  await call('PUT', `/api/notes/${d.id}`, { body: '---\naliases: [Zed]\n---\n{}' })
+  const got = (await call('GET', `/api/notes/${target.id}`)).json()
+  assert.deepEqual(got.backlinks.map((b) => b.name), ['Linker'])
+  await app.close()
+})

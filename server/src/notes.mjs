@@ -123,7 +123,7 @@ function backlinksFor(db, noteId) {
   const notes = db
     .prepare('SELECT id, name, folder, rel_path, body, updated_at FROM notes')
     .all()
-    .map((n) => ({ ...n, aliases: frontmatterMeta(n.body).aliases }))
+    .map((n) => ({ ...n, aliases: isDrawingPath(n.rel_path) ? [] : frontmatterMeta(n.body).aliases }))
   const index = buildNoteIndex(notes)
   const byId = new Map(notes.map((n) => [n.id, n]))
   const links = db.prepare('SELECT source_id, target_raw FROM links').all()
@@ -170,7 +170,7 @@ export async function notesRoutes(fastify, opts) {
       folder: r.folder,
       rel_path: r.rel_path,
       updated_at: r.updated_at,
-      excerpt: makeExcerpt(r.body),
+      excerpt: isDrawingPath(r.rel_path) ? '' : makeExcerpt(r.body),
     }))
   })
 
@@ -235,7 +235,7 @@ export async function notesRoutes(fastify, opts) {
       'UPDATE notes SET name = ?, folder = ?, rel_path = ?, body = ?, updated_at = ? WHERE id = ?',
     ).run(name, folder, rel_path, body, now, n.id)
 
-    if (bodyGiven) syncLinksTags(db, n.id, body)
+    if (bodyGiven && !isDrawingPath(rel_path)) syncLinksTags(db, n.id, body)
 
     const updated = db.prepare('SELECT * FROM notes WHERE id = ?').get(n.id)
     return { ...updated, backlinks: backlinksFor(db, updated.id) }
@@ -252,11 +252,15 @@ export async function notesRoutes(fastify, opts) {
     if (!match) return []
     const rows = db
       .prepare(
-        'SELECT n.id, n.name, n.body FROM notes_fts f JOIN notes n ON n.rowid = f.rowid ' +
+        'SELECT n.id, n.name, n.rel_path, n.body FROM notes_fts f JOIN notes n ON n.rowid = f.rowid ' +
           'WHERE notes_fts MATCH ? ORDER BY rank',
       )
       .all(match)
-    return rows.map((r) => ({ id: r.id, name: r.name, excerpt: makeExcerpt(r.body) }))
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      excerpt: isDrawingPath(r.rel_path) ? '' : makeExcerpt(r.body),
+    }))
   })
 
   fastify.get('/api/tags', async () => {
