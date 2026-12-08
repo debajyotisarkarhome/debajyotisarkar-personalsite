@@ -967,3 +967,10 @@
   gap: 0.4rem;
   margin-top: 0.9rem;
 }
+
+/* Drawing editor: the Excalidraw canvas needs a definite-height parent. */
+.notes-drawing { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.notes-drawing-title { flex: 1; min-width: 0; color: var(--n-amber); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-drawing-canvas { flex: 1; min-height: 0; position: relative; }
+.notes-drawing-canvas .excalidraw { height: 100%; }
+.notes-drawing-msg { padding: 24px; color: var(--n-cyan); }
