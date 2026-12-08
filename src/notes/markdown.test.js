@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderMarkdown } from './markdown.js'
+import { renderMarkdown, toggleTask } from './markdown.js'
 import { buildNoteIndex } from './resolve.js'
 
 const n = (id, rel_path, aliases) => {
@@ -123,4 +123,58 @@ test('DOMPurify is the last line of defense: hostile callback URLs are stripped'
   const evil = () => 'javascript:alert(1)'
   const out = r('![[img.png]] [[Foo]]', { attachmentUrl: evil, resolveNoteHref: evil })
   assert.ok(!hasJsUrl(out), out)
+})
+
+// --- Task lists -----------------------------------------------------------
+
+test('task list renders checkboxes with document-order indices and checked state', () => {
+  const out = r('- [ ] todo\n- [x] done')
+  const boxes = [...out.matchAll(/<input[^>]*class="task-checkbox"[^>]*>/g)].map((m) => m[0])
+  assert.equal(boxes.length, 2, out)
+  assert.ok(boxes[0].includes('data-task="0"') && !boxes[0].includes('checked'), boxes[0])
+  assert.ok(boxes[1].includes('data-task="1"') && boxes[1].includes('checked'), boxes[1])
+  assert.ok(out.includes('type="checkbox"'), out)
+})
+
+test('task list survives DOMPurify (input + type + checked + data-task kept)', () => {
+  const out = r('- [X] alpha')
+  assert.ok(/<input[^>]*type="checkbox"[^>]*>/.test(out), out)
+  assert.ok(/data-task="0"/.test(out), out)
+  assert.ok(/checked/.test(out), out)
+})
+
+test('task list strips the `[ ]` marker from the rendered text', () => {
+  const out = r('- [ ] buy milk')
+  assert.ok(out.includes('buy milk'), out)
+  assert.ok(!out.includes('[ ] buy milk'), out)
+  assert.ok(out.includes('task-item'), out)
+})
+
+test('a plain list item is not turned into a checkbox', () => {
+  const out = r('- regular item')
+  assert.ok(!out.includes('task-checkbox'), out)
+})
+
+test('toggleTask flips an unchecked box to checked at the given index', () => {
+  assert.equal(toggleTask('- [ ] a\n- [x] b', 0), '- [x] a\n- [x] b')
+})
+
+test('toggleTask unchecks a checked box', () => {
+  assert.equal(toggleTask('- [ ] a\n- [x] b', 1), '- [ ] a\n- [ ] b')
+})
+
+test('toggleTask counts ordered-list tasks and leaves others untouched', () => {
+  assert.equal(toggleTask('1. [ ] a\n2. [ ] b', 1), '1. [ ] a\n2. [x] b')
+})
+
+test('toggleTask ignores `[ ]` inside fenced code blocks', () => {
+  const body = '- [ ] real\n\n```\n- [ ] not a task\n```\n\n- [ ] second'
+  // index 1 is the SECOND real task; the fenced `- [ ]` is not counted
+  const expected = '- [ ] real\n\n```\n- [ ] not a task\n```\n\n- [x] second'
+  assert.equal(toggleTask(body, 1), expected)
+})
+
+test('toggleTask out of range returns the body unchanged', () => {
+  const body = '- [ ] only'
+  assert.equal(toggleTask(body, 5), body)
 })

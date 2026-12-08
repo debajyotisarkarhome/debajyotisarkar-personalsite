@@ -332,7 +332,7 @@
 }
 
 .notes-editor-toggle {
-  display: none;
+  display: flex;
   gap: 0.25rem;
   padding: 0.5rem 1rem 0;
 }
@@ -355,9 +355,16 @@
 
 .notes-editor-panes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   min-height: 0;
   flex: 1;
+}
+/* One pane at a time, toggled by the Write/Preview switch, at every width. */
+.notes-editor.view-write .notes-preview {
+  display: none;
+}
+.notes-editor.view-preview .notes-textarea {
+  display: none;
 }
 
 .notes-textarea {
@@ -370,7 +377,6 @@
   font-size: 0.9rem;
   line-height: 1.6;
   padding: 1.1rem 1.25rem;
-  border-right: 1px solid var(--n-line);
   overflow-y: auto;
 }
 .notes-textarea::placeholder {
@@ -454,6 +460,18 @@
 .notes-preview ol {
   margin: 0 0 0.85em;
   padding-left: 1.3rem;
+}
+
+/* task-list items: drop the bullet, pull the checkbox into the margin */
+.notes-preview li.task-item {
+  list-style: none;
+  margin-left: -1.1rem;
+}
+.notes-preview input.task-checkbox {
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  cursor: pointer;
+  accent-color: var(--n-cyan);
 }
 
 /* ---------- backlinks ---------- */
@@ -549,20 +567,7 @@
   .notes-editor-back {
     display: inline-flex;
   }
-  .notes-editor-toggle {
-    display: flex;
-  }
-  .notes-editor-panes {
-    grid-template-columns: 1fr;
-  }
-  .notes-editor.view-write .notes-preview {
-    display: none;
-  }
-  .notes-editor.view-preview .notes-textarea {
-    display: none;
-  }
   .notes-textarea {
-    border-right: none;
     min-height: 0;
   }
   .notes-preview {

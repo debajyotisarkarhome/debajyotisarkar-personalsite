@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import Properties from './Properties.jsx'
 
-// Center pane: title, markdown textarea, and live preview. On wide screens
-// the two sit side by side; on narrow screens a toggle switches between them.
+// Center pane: title, then one pane at a time — the markdown textarea or the
+// live preview — switched by the Write/Preview toggle, at every width.
 export default function Editor({
   draft,
   onChange,

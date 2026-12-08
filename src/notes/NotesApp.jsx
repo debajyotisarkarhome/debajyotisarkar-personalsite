@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from './api.js'
-import { renderMarkdown } from './markdown.js'
+import { renderMarkdown, toggleTask } from './markdown.js'
 import NoteList from './NoteList.jsx'
 import FolderTree from './FolderTree.jsx'
 import Editor from './Editor.jsx'
@@ -168,6 +168,16 @@ export default function NotesApp({ onLogout }) {
 
   const onPreviewClick = useCallback(
     async (e) => {
+      // Task-list checkbox: flip the matching source line and let the preview
+      // re-render from the (now-updated) markdown. preventDefault keeps the
+      // native toggle from fighting that re-render.
+      const box = e.target.closest('input.task-checkbox')
+      if (box) {
+        e.preventDefault()
+        const idx = Number(box.dataset.task)
+        if (Number.isInteger(idx)) onChange({ body: toggleTask(draftRef.current.body, idx) })
+        return
+      }
       const a = e.target.closest('a')
       if (!a) return
       // Resolved links carry href="#note-<id>": never let the browser navigate/scroll.
@@ -194,7 +204,7 @@ export default function NotesApp({ onLogout }) {
         }
       }
     },
-    [openNote, saveNow, refreshAll, active],
+    [openNote, saveNow, refreshAll, active, onChange],
   )
 
   const previewHtml = useMemo(

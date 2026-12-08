@@ -178,6 +178,64 @@ function wikilinkPlugin(md) {
   }
 }
 
+// Task lists: `- [ ]` / `- [x]` become interactive checkboxes. Each checkbox
+// carries a data-task index in document order; the UI toggles the matching
+// source line (see toggleTask). Works for ordered and unordered list items.
+function taskListPlugin(md) {
+  md.core.ruler.after('inline', 'task-lists', (state) => {
+    const tokens = state.tokens
+    let index = 0
+    for (let i = 2; i < tokens.length; i++) {
+      const t = tokens[i]
+      if (
+        t.type !== 'inline' ||
+        tokens[i - 1].type !== 'paragraph_open' ||
+        tokens[i - 2].type !== 'list_item_open' ||
+        !/^\[[ xX]\][ \t]/.test(t.content)
+      ) {
+        continue
+      }
+      const checked = t.content[1] !== ' '
+      const children = t.children || []
+      if (children[0] && children[0].type === 'text') {
+        children[0].content = children[0].content.replace(/^\[[ xX]\][ \t]+/, '')
+      }
+      const box = new state.Token('html_inline', '', 0)
+      box.content = `<input type="checkbox" class="task-checkbox" data-task="${index}"${checked ? ' checked' : ''}>`
+      children.unshift(box)
+      t.children = children
+      tokens[i - 2].attrJoin('class', 'task-item')
+      index += 1
+    }
+  })
+}
+
+// Flip the index-th task marker (`[ ]` <-> `[x]`) in the markdown source, in
+// document order, skipping fenced code blocks so a `[ ]` in a code sample never
+// shifts the count. Pure: returns the new body, or the original if index is out
+// of range.
+export function toggleTask(body, index) {
+  const lines = String(body ?? '').split('\n')
+  const taskRe = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/
+  let inFence = false
+  let count = -1
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    if (taskRe.test(lines[i])) {
+      count += 1
+      if (count === index) {
+        lines[i] = lines[i].replace(/\[[ xX]\]/, (mk) => (mk === '[ ]' ? '[x]' : '[ ]'))
+        break
+      }
+    }
+  }
+  return lines.join('\n')
+}
+
 // Inline rule: #tag, when at the start of inline content or after whitespace.
 function hashtagPlugin(md) {
   md.inline.ruler.before('emphasis', 'hashtag', (state, silent) => {
@@ -206,6 +264,7 @@ function hashtagPlugin(md) {
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
   .use(wikilinkPlugin)
   .use(hashtagPlugin)
+  .use(taskListPlugin)
 
 // Render note markdown to sanitized HTML. Leading frontmatter is hidden.
 // Options: noteIndex (buildNoteIndex), fromPath (rel_path of the note being
