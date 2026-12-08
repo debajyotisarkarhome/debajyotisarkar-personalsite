@@ -1,0 +1,71 @@
+// Left pane: search, tag filter, new-note action, and the note list itself.
+export default function NoteList({
+  notes,
+  searching,
+  activeId,
+  onSelect,
+  query,
+  onQuery,
+  tags,
+  activeTag,
+  onTag,
+  onNew,
+  onLogout,
+}) {
+  return (
+    <aside className="notes-sidebar">
+      <div className="notes-sidebar-head">
+        <span className="notes-brand">Notes</span>
+        <button className="notes-btn notes-btn-accent" onClick={onNew} title="New note">
+          + New
+        </button>
+      </div>
+
+      <input
+        className="notes-search"
+        type="search"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        placeholder="Search…"
+        aria-label="Search notes"
+      />
+
+      {tags.length > 0 && (
+        <div className="notes-tags" role="list">
+          {tags.map((t) => (
+            <button
+              key={t}
+              role="listitem"
+              className={`notes-tag-chip${activeTag === t ? ' is-active' : ''}`}
+              onClick={() => onTag(t)}
+            >
+              #{t}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="notes-list">
+        {notes.length === 0 && (
+          <p className="notes-list-empty">{searching ? 'No matches.' : 'No notes yet.'}</p>
+        )}
+        {notes.map((n) => (
+          <button
+            key={n.id}
+            className={`notes-list-item${activeId === n.id ? ' is-active' : ''}`}
+            onClick={() => onSelect(n.id)}
+          >
+            <span className="notes-list-title">{n.title || 'Untitled'}</span>
+            {n.excerpt && <span className="notes-list-excerpt">{n.excerpt}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="notes-sidebar-foot">
+        <button className="notes-btn notes-btn-ghost" onClick={onLogout}>
+          Log out
+        </button>
+      </div>
+    </aside>
+  )
+}

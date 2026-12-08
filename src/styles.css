@@ -984,3 +984,34 @@ a.work-link:hover .work-title { color: var(--amber); }
   }
   .toolbox-track { animation: none !important; flex-wrap: wrap; width: auto; }
 }
+
+/* ───────────────────────────────────────────────────────────────────────
+   Pretty scrollbar — site-wide. Thin, transparent track, graphite thumb
+   that brightens on hover. Firefox uses scrollbar-width/color; WebKit uses
+   the ::-webkit-scrollbar pseudo-elements. Applied to every scroll area.
+   ─────────────────────────────────────────────────────────────────────── */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(233, 236, 242, 0.32);
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
