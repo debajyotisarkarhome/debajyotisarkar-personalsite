@@ -47,7 +47,7 @@ function findFolder(nodes, path) {
   return null
 }
 
-export default function FolderTree({ tree, activeId, actions }) {
+export default function FolderTree({ tree, activeId, actions, onSelectFolder }) {
   const nodes = useMemo(() => buildTree(tree.folders, tree.notes), [tree])
   const [expanded, setExpanded] = useState(() => new Set())
   const [selected, setSelected] = useState('') // selected folder path; '' = vault root
@@ -60,6 +60,11 @@ export default function FolderTree({ tree, activeId, actions }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const armTimer = useRef(null)
+
+  // Report the selected folder to the parent (Export "current folder").
+  useEffect(() => {
+    onSelectFolder?.(selected)
+  }, [selected, onSelectFolder])
 
   useEffect(() => () => clearTimeout(armTimer.current), [])
 

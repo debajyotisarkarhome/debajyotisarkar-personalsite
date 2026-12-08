@@ -3,7 +3,7 @@ import DOMPurify from 'isomorphic-dompurify'
 import { resolveLink, resolveAttachment } from './resolve.js'
 
 // Same split as server/src/parse.mjs splitFrontmatter.
-function splitFrontmatter(body) {
+export function splitFrontmatter(body) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(body)
   return m ? { frontmatter: m[1], rest: body.slice(m[0].length) } : { frontmatter: null, rest: body }
 }

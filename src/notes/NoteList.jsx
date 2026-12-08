@@ -13,6 +13,7 @@ export default function NoteList({
   onNew,
   onLogout,
   treeSlot,
+  footSlot,
 }) {
   return (
     <aside className="notes-sidebar">
@@ -68,6 +69,7 @@ export default function NoteList({
       )}
 
       <div className="notes-sidebar-foot">
+        {footSlot}
         <button className="notes-btn notes-btn-ghost" onClick={onLogout}>
           Log out
         </button>

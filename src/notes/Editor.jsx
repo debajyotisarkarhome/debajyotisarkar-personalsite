@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import Properties from './Properties.jsx'
 
 // Center pane: title, markdown textarea, and live preview. On wide screens
 // the two sit side by side; on narrow screens a toggle switches between them.
@@ -76,11 +77,15 @@ export default function Editor({
           aria-label="Note body"
           spellCheck="true"
         />
-        <div
-          className="notes-preview"
-          onClick={onPreviewClick}
-          dangerouslySetInnerHTML={{ __html: previewHtml }}
-        />
+        <div className="notes-preview">
+          <Properties body={draft.body} />
+          {/* previewHtml is always the DOMPurify-sanitized output of renderMarkdown */}
+          <div
+            className="notes-preview-body"
+            onClick={onPreviewClick}
+            dangerouslySetInnerHTML={{ __html: previewHtml }}
+          />
+        </div>
       </div>
     </section>
   )

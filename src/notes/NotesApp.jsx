@@ -5,6 +5,8 @@ import NoteList from './NoteList.jsx'
 import FolderTree from './FolderTree.jsx'
 import Editor from './Editor.jsx'
 import Backlinks from './Backlinks.jsx'
+import ImportDialog from './ImportDialog.jsx'
+import ExportMenu from './ExportMenu.jsx'
 import { buildNoteIndex } from './resolve.js'
 
 const AUTOSAVE_MS = 800
@@ -21,6 +23,8 @@ export default function NotesApp({ onLogout }) {
   const [rev, setRev] = useState(0) // bumps when the title index changes
   const [mobileView, setMobileView] = useState('write') // 'write' | 'preview' (narrow screens)
   const [saving, setSaving] = useState(false)
+  const [selectedFolder, setSelectedFolder] = useState('') // folder selected in the tree
+  const [importing, setImporting] = useState(false) // import dialog open
 
   const indexRef = useRef(buildNoteIndex([])) // note index over ALL notes
   const draftRef = useRef(draft)
@@ -275,6 +279,20 @@ export default function NotesApp({ onLogout }) {
     [mutate, openNote, clearActive],
   )
 
+  // Import: flush pending edits, POST, then refresh. Replace wipes the vault,
+  // so drop the open note first (its pending save would target a deleted id).
+  const runImport = useCallback(
+    async (file, mode) => {
+      await saveNow()
+      const summary = await api.importVault(file, mode)
+      if (mode === 'replace') clearActive()
+      await refreshAll()
+      await reloadActive()
+      return summary
+    },
+    [saveNow, clearActive, refreshAll, reloadActive],
+  )
+
   const displayed = results !== null ? results : notes
 
   return (
@@ -291,7 +309,15 @@ export default function NotesApp({ onLogout }) {
         onTag={selectTag}
         onNew={newNote}
         onLogout={onLogout}
-        treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} />}
+        treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} onSelectFolder={setSelectedFolder} />}
+        footSlot={
+          <div className="notes-foot-tools">
+            <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)}>
+              Import
+            </button>
+            <ExportMenu noteId={active?.id} folder={selectedFolder} />
+          </div>
+        }
       />
       {active ? (
         <>
@@ -316,6 +342,7 @@ export default function NotesApp({ onLogout }) {
           </button>
         </div>
       )}
+      {importing && <ImportDialog onImport={runImport} onClose={() => setImporting(false)} />}
     </div>
   )
 }
