@@ -4,10 +4,12 @@ import { renderMarkdown, toggleTask } from './markdown.js'
 import NoteList from './NoteList.jsx'
 import FolderTree from './FolderTree.jsx'
 import Editor from './Editor.jsx'
+import DrawingEditor from './DrawingEditor.jsx'
 import Backlinks from './Backlinks.jsx'
 import ImportDialog from './ImportDialog.jsx'
 import ExportMenu from './ExportMenu.jsx'
 import { buildNoteIndex, buildAttachmentIndex } from './resolve.js'
+import { isDrawingPath } from './drawing.js'
 
 const AUTOSAVE_MS = 800
 
@@ -146,6 +148,15 @@ export default function NotesApp({ onLogout }) {
     openNote(n.id)
   }, [saveNow, refreshAll, openNote])
 
+  const newDrawing = useCallback(async () => {
+    await saveNow()
+    setActiveTag(null)
+    setQuery('')
+    const n = await api.createNote({ name: 'Untitled', folder: '', kind: 'drawing' })
+    await refreshAll()
+    openNote(n.id)
+  }, [saveNow, refreshAll, openNote])
+
   const deleteActive = useCallback(async () => {
     const id = activeIdRef.current
     if (!id) return
@@ -207,8 +218,10 @@ export default function NotesApp({ onLogout }) {
     [openNote, saveNow, refreshAll, active, onChange],
   )
 
+  const isDrawing = !!active && isDrawingPath(active.rel_path)
+
   const previewHtml = useMemo(
-    () => renderMarkdown(draft.body, {
+    () => isDrawing ? '' : renderMarkdown(draft.body, {
         noteIndex: indexRef.current,
         attachmentIndex: attIndexRef.current,
         fromPath: active ? active.rel_path : '',
@@ -216,7 +229,7 @@ export default function NotesApp({ onLogout }) {
         resolveNoteHref: noteHref,
       }),
     // rev changes when the tree/index changes, re-resolving links.
-    [draft.body, rev, noteHref, active],
+    [draft.body, rev, noteHref, active, isDrawing],
   )
 
   const selectTag = useCallback((tag) => {
@@ -276,6 +289,10 @@ export default function NotesApp({ onLogout }) {
         const n = await mutate(() => api.createNote({ name, folder }))
         openNote(n.id)
       },
+      createDrawing: async (folder, name) => {
+        const n = await mutate(() => api.createNote({ name, folder, kind: 'drawing' }))
+        openNote(n.id)
+      },
       createFolder: (path) => mutate(() => api.createFolder(path)),
       renameNote: (id, name) =>
         mutate(async () => {
@@ -327,6 +344,7 @@ export default function NotesApp({ onLogout }) {
         activeTag={activeTag}
         onTag={selectTag}
         onNew={newNote}
+        onNewDrawing={newDrawing}
         onLogout={onLogout}
         treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} onSelectFolder={setSelectedFolder} />}
         footSlot={
@@ -340,18 +358,29 @@ export default function NotesApp({ onLogout }) {
       />
       {active ? (
         <>
-          <Editor
-            draft={draft}
-            onChange={onChange}
-            onBlur={saveNow}
-            previewHtml={previewHtml}
-            onPreviewClick={onPreviewClick}
-            onDelete={deleteActive}
-            onBack={onBack}
-            saving={saving}
-            mobileView={mobileView}
-            setMobileView={setMobileView}
-          />
+          {isDrawing ? (
+            <DrawingEditor
+              key={active.id}
+              draft={draft}
+              onChange={onChange}
+              onDelete={deleteActive}
+              onBack={onBack}
+              saving={saving}
+            />
+          ) : (
+            <Editor
+              draft={draft}
+              onChange={onChange}
+              onBlur={saveNow}
+              previewHtml={previewHtml}
+              onPreviewClick={onPreviewClick}
+              onDelete={deleteActive}
+              onBack={onBack}
+              saving={saving}
+              mobileView={mobileView}
+              setMobileView={setMobileView}
+            />
+          )}
           <Backlinks backlinks={active.backlinks || []} onSelect={openNote} />
         </>
       ) : (

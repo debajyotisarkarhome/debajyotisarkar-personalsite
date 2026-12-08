@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { buildTree } from './tree.js'
+import { isDrawingPath } from './drawing.js'
 
 // Collapsible vault tree. All mutations go through the `actions` prop
 // (implemented in NotesApp, which wraps the api + refresh + active-note sync):
@@ -51,7 +52,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   const nodes = useMemo(() => buildTree(tree.folders, tree.notes), [tree])
   const [expanded, setExpanded] = useState(() => new Set())
   const [selected, setSelected] = useState('') // selected folder path; '' = vault root
-  const [creating, setCreating] = useState(null) // { kind: 'note' | 'folder', parent }
+  const [creating, setCreating] = useState(null) // { kind: 'note' | 'drawing' | 'folder', parent }
   const [renaming, setRenaming] = useState(null) // node being renamed
   const [moving, setMoving] = useState(null) // node being moved (menu open)
   const [confirmFolder, setConfirmFolder] = useState(null) // folder node awaiting delete confirm
@@ -119,7 +120,11 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
     if (!validName(clean)) return setError('Name cannot be empty or contain "/".')
     const { kind, parent } = creating
     const ok = await run(() =>
-      kind === 'note' ? actions.createNote(parent, clean) : actions.createFolder(join(parent, clean)),
+      kind === 'note'
+        ? actions.createNote(parent, clean)
+        : kind === 'drawing'
+          ? actions.createDrawing(parent, clean)
+          : actions.createFolder(join(parent, clean)),
     )
     if (ok) {
       setCreating(null)
@@ -286,7 +291,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
           >
             {nameCell(node) || (
               <button className="ft-label" role="treeitem" aria-selected={active} onClick={() => actions.select(node.id)}>
-                <span className="ft-glyph" aria-hidden="true">·</span>
+                <span className="ft-glyph" aria-hidden="true">{isDrawingPath(node.rel_path) ? '✎' : '·'}</span>
                 <span className="ft-name">{node.name || 'Untitled'}</span>
               </button>
             )}
@@ -356,6 +361,9 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
         <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'note', parent: selected }) }}>
           + Note
         </button>
+        <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'drawing', parent: selected }) }}>
+          + Draw
+        </button>
         <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'folder', parent: selected }) }}>
           + Folder
         </button>
@@ -389,11 +397,12 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
 
 function CreateRow({ creating, onSubmit, onCancel }) {
   const isNote = creating.kind === 'note'
+  const isDrawing = creating.kind === 'drawing'
   return (
     <InlineInput
-      initial={isNote ? 'Untitled' : ''}
+      initial={isNote || isDrawing ? 'Untitled' : ''}
       label={`New ${creating.kind} in ${creating.parent ? '/' + creating.parent : 'vault root'}`}
-      placeholder={isNote ? 'Note name' : 'Folder name'}
+      placeholder={isNote ? 'Note name' : isDrawing ? 'Drawing name' : 'Folder name'}
       onSubmit={onSubmit}
       onCancel={onCancel}
     />

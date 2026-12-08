@@ -27,7 +27,8 @@ export const api = {
   listNotes: (tag) => req('/notes' + (tag ? `?tag=${encodeURIComponent(tag)}` : '')),
   getTree: () => req('/tree'),
   getNote: (id) => req(`/notes/${id}`),
-  createNote: ({ name, folder = '' }) => req('/notes', { method: 'POST', body: { name, folder } }),
+  createNote: ({ name, folder = '', kind }) =>
+    req('/notes', { method: 'POST', body: { name, folder, kind } }),
   updateNote: (id, { name, body, folder }) =>
     req(`/notes/${id}`, { method: 'PUT', body: { name, body, folder } }),
   deleteNote: (id) => req(`/notes/${id}`, { method: 'DELETE' }),

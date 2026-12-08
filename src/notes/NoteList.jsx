@@ -11,6 +11,7 @@ export default function NoteList({
   activeTag,
   onTag,
   onNew,
+  onNewDrawing,
   onLogout,
   treeSlot,
   footSlot,
@@ -19,9 +20,14 @@ export default function NoteList({
     <aside className="notes-sidebar">
       <div className="notes-sidebar-head">
         <span className="notes-brand">Notes</span>
-        <button className="notes-btn notes-btn-accent" onClick={onNew} title="New note">
-          + New
-        </button>
+        <span className="notes-sidebar-actions">
+          <button className="notes-btn notes-btn-ghost" onClick={onNewDrawing} title="New drawing">
+            + Draw
+          </button>
+          <button className="notes-btn notes-btn-accent" onClick={onNew} title="New note">
+            + New
+          </button>
+        </span>
       </div>
 
       <input

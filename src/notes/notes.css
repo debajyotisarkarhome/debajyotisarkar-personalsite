@@ -733,6 +733,10 @@
 .ft-note .ft-glyph {
   color: var(--n-muted);
 }
+.notes-sidebar-actions {
+  display: inline-flex;
+  gap: 0.4rem;
+}
 .ft-count {
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 0.66rem;
