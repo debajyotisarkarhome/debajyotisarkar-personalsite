@@ -4,6 +4,7 @@ import { renderMarkdown } from './markdown.js'
 import NoteList from './NoteList.jsx'
 import Editor from './Editor.jsx'
 import Backlinks from './Backlinks.jsx'
+import { buildTitleIndex } from './resolve.js'
 
 const AUTOSAVE_MS = 800
 
@@ -29,9 +30,7 @@ export default function NotesApp({ onLogout }) {
 
   const refreshAll = useCallback(async () => {
     const [all, tg] = await Promise.all([api.listNotes(), api.tags()])
-    const map = new Map()
-    for (const n of all) map.set(n.title.toLowerCase(), n.id)
-    indexRef.current = map
+    indexRef.current = buildTitleIndex(all)
     setTags(tg)
     setNotes(activeTag ? await api.listNotes(activeTag) : all)
     setRev((r) => r + 1)

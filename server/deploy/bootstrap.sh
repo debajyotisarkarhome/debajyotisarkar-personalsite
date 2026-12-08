@@ -62,31 +62,46 @@ location /api/ {
 }
 EOF
 
+# SPA fallback so hard GETs / refreshes of the client-side /notes route serve
+# index.html instead of 404ing. Scoped to /notes so it never touches the
+# existing `location /` for static files.
+SPA=/etc/nginx/snippets/dsnotes-spa.conf
+sudo tee "$SPA" >/dev/null <<'EOF'
+# Serve the SPA entry point for the client-side /notes route and its sub-paths.
+location /notes {
+    try_files $uri /index.html;
+}
+EOF
+
 SITE="$(grep -rl 'server_name[^;]*debajyotisarkar' /etc/nginx/sites-available 2>/dev/null | head -n1 || true)"
 if [ -z "$SITE" ]; then
   echo "    could not find the nginx site for debajyotisarkar."
-  echo "    Snippet written to $SNIP — add this line inside your HTTPS (443) server block:"
+  echo "    Snippets written to $SNIP and $SPA — add these lines inside your HTTPS (443) server block:"
   echo "        include snippets/dsnotes-api.conf;"
+  echo "        include snippets/dsnotes-spa.conf;"
 elif grep -q 'dsnotes-api.conf' "$SITE"; then
-  echo "    include already present in $SITE"
+  echo "    includes already present in $SITE"
 else
   sudo cp "$SITE" "$SITE.dsnotes.bak"
-  # Insert the include right after the server_name line of the 443 server block.
+  # Insert both includes right after the server_name line of the 443 server block.
   sudo awk '
     /listen[^;]*443/ { in443 = 1 }
     { print }
     in443 && /server_name/ && !done {
       print "    include snippets/dsnotes-api.conf;"
+      print "    include snippets/dsnotes-spa.conf;"
       done = 1; in443 = 0
     }
   ' "$SITE.dsnotes.bak" | sudo tee "$SITE" >/dev/null
   if sudo nginx -t; then
     sudo systemctl reload nginx
-    echo "    added include to $SITE and reloaded nginx (backup: $SITE.dsnotes.bak)"
+    echo "    added /api + /notes includes to $SITE and reloaded nginx (backup: $SITE.dsnotes.bak)"
   else
     echo "    nginx config test FAILED — restoring original, no changes applied."
     sudo cp "$SITE.dsnotes.bak" "$SITE"
-    echo "    Add 'include snippets/dsnotes-api.conf;' into the 443 server block by hand."
+    echo "    Add these into the 443 server block by hand:"
+    echo "        include snippets/dsnotes-api.conf;"
+    echo "        include snippets/dsnotes-spa.conf;"
   fi
 fi
 
