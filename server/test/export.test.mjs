@@ -87,18 +87,33 @@ test('route: Content-Disposition filename per scope, zip content type, auth requ
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const iso = new Date().toISOString().slice(0, 10)
   const cd = v.headers['content-disposition']
-  assert.ok(cd === `attachment; filename="vault-${today}.zip"` || cd === `attachment; filename="vault-${iso}.zip"`, cd)
+  assert.ok(cd.startsWith(`attachment; filename="vault-${today}.zip"`) || cd.startsWith(`attachment; filename="vault-${iso}.zip"`), cd)
 
   const f = await call('GET', '/api/export?scope=folder&folder=Projects/Sub')
-  assert.equal(f.headers['content-disposition'], 'attachment; filename="Sub.zip"')
+  assert.ok(f.headers["content-disposition"].startsWith(`attachment; filename="Sub.zip"`))
   assert.deepEqual(names(f.rawPayload), ['Projects/Sub/c.md'])
 
   const n = await call('GET', `/api/export?scope=note&note=${id}`)
-  assert.equal(n.headers['content-disposition'], `attachment; filename="${name}.zip"`)
+  assert.ok(n.headers["content-disposition"].startsWith(`attachment; filename="${name}.zip"`))
 
   assert.equal((await call('GET', '/api/export?scope=note&note=nope')).statusCode, 404)
   assert.equal((await call('GET', '/api/export?scope=bogus')).statusCode, 400)
   assert.equal((await call('GET', '/api/export?scope=folder')).statusCode, 400)
   const anon = await app.inject({ method: 'GET', url: '/api/export?scope=vault' })
   assert.equal(anon.statusCode, 401)
+})
+
+test('route: non-ASCII note name exports 200 with RFC 5987 filename*', async () => {
+  const { db, dataDir, call } = await buildVaultApp()
+  importVault(db, dataDir, zipOf({ 'Café ☕ 日本語.md': enc('# hi\n') }), 'merge')
+  const row = db.prepare('SELECT id, name FROM notes').get()
+  const r = await call('GET', `/api/export?scope=note&note=${row.id}`)
+  assert.equal(r.statusCode, 200)
+  assert.deepEqual(names(r.rawPayload), [`${row.name}.md`])
+  const cd = r.headers['content-disposition']
+  assert.match(cd, /^attachment; filename="[\x20-\x7e]+\.zip"; /)
+  assert.ok(cd.includes(`filename*=UTF-8''${encodeURIComponent(row.name)}.zip`), cd)
+  const f = await call('GET', '/api/export?scope=folder&folder=' + encodeURIComponent('日本語'))
+  assert.equal(f.statusCode, 200)
+  assert.ok(f.headers['content-disposition'].includes(`filename*=UTF-8''${encodeURIComponent('日本語')}.zip`))
 })

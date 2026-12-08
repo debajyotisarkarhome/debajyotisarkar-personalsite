@@ -61,13 +61,14 @@ export function exportVault(db, dataDir, sel) {
 // Header-safe filename stem: strip control chars, quotes, backslash, slashes.
 export function safeHeaderName(s) {
   // eslint-disable-next-line no-control-regex
-  return String(s).replace(/[\x00-\x1f\x7f"\/;]/g, '').trim()
+  return String(s).replace(/[\x00-\x1f\x7f"\\/;]/g, '').trim()
 }
 
 function ymd(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Unicode stem (header-unsafe chars stripped) + ".zip".
 export function exportFilename(db, sel) {
   let stem = ''
   if (sel.scope === 'note') {
@@ -78,4 +79,12 @@ export function exportFilename(db, sel) {
     return `vault-${ymd()}.zip`
   }
   return `${stem || 'export'}.zip`
+}
+
+// Content-Disposition with an ASCII fallback plus RFC 5987 filename* for Unicode.
+export function exportContentDisposition(db, sel) {
+  const full = exportFilename(db, sel)
+  const ascii = full.replace(/[^ -~]/g, '_').replace(/["\\]/g, '')
+  const enc = encodeURIComponent(full).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${enc}`
 }

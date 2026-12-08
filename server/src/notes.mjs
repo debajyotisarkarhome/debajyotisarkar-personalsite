@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { deleteAttachmentsUnder, readBlob } from './attachments.mjs'
-import { exportFilename, exportVault } from './export.mjs'
+import { exportContentDisposition, exportVault } from './export.mjs'
 import { importVault } from './import.mjs'
 import {
   extractLinkTargets,
@@ -380,7 +380,7 @@ export async function notesRoutes(fastify, opts) {
     } else return reply.code(400).send({ error: 'invalid scope' })
     const buf = exportVault(db, opts.dataDir ?? '.', sel)
     reply.header('Content-Type', 'application/zip')
-    reply.header('Content-Disposition', `attachment; filename="${exportFilename(db, sel)}"`)
+    reply.header('Content-Disposition', exportContentDisposition(db, sel))
     return reply.send(buf)
   })
 
