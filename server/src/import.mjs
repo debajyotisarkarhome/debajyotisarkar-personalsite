@@ -222,29 +222,31 @@ export function importVault(db, dataDir, zipBuf, mode = 'merge', opts = {}) {
       let handled = false
       if (isDrawingPath(rel)) {
         const text = entry.data.toString('utf8')
-        let ok = false
         try {
-          JSON.parse(text)
-          ok = true
+          const sc = JSON.parse(text)
+          if (sc && typeof sc === 'object' && !Array.isArray(sc) && Array.isArray(sc.elements)) {
+            importDrawing(db, rel, folder, text, result)
+            handled = true
+          }
         } catch {
           /* not scene JSON — fall back to attachment */
         }
-        if (ok) {
-          importDrawing(db, rel, folder, text, result)
-          handled = true
-        }
+        if (!handled) result.warnings.push(`invalid drawing, imported as attachment: ${rel}`)
       } else if (/\.(md|markdown)$/i.test(rel)) {
         const text = entry.data.toString('utf8')
         const fm = parseFrontmatter(splitFrontmatter(text).frontmatter)
         if (isExcalidrawMarkdown(fm)) {
-          const scene = parseDrawingBlock(text)
-          if (scene) {
-            injectEmbeddedFiles(scene, parseEmbeddedFiles(text), lookup)
-            importDrawing(db, toDrawingRelPath(rel), folder, JSON.stringify(scene), result)
-            handled = true
-          } else {
-            result.warnings.push(`undecodable drawing, imported as note: ${rel}`)
+          try {
+            const scene = parseDrawingBlock(text)
+            if (scene) {
+              injectEmbeddedFiles(scene, parseEmbeddedFiles(text), lookup)
+              importDrawing(db, toDrawingRelPath(rel), folder, JSON.stringify(scene), result)
+              handled = true
+            }
+          } catch {
+            /* never let one bad drawing abort the import */
           }
+          if (!handled) result.warnings.push(`undecodable drawing, imported as note: ${rel}`)
         }
         if (!handled) {
           importNote(db, rel, folder, entry.data, result)

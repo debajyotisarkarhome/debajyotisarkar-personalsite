@@ -44,7 +44,8 @@ export function parseDrawingBlock(body) {
       ? LZString.decompressFromBase64(m[2].replace(/\s/g, ''))
       : m[2]
     if (!text) return null
-    return JSON.parse(text)
+    const v = JSON.parse(text)
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null
   } catch {
     return null
   }

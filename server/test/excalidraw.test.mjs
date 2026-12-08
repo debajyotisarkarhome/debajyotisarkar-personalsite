@@ -50,3 +50,8 @@ test('injectEmbeddedFiles leaves files untouched when lookup misses', () => {
   injectEmbeddedFiles(s, [{ fileId: 'abc', link: 'missing.png' }], () => null)
   assert.deepEqual(s.files, {})
 })
+test('parseDrawingBlock returns null for a non-object scene (primitive/array)', () => {
+  assert.equal(parseDrawingBlock(md('5', 'json')), null)
+  assert.equal(parseDrawingBlock(md('[1]', 'json')), null)
+  assert.equal(parseDrawingBlock(md(LZString.compressToBase64('5'), 'compressed-json')), null)
+})

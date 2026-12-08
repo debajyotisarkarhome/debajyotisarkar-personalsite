@@ -280,3 +280,21 @@ test('normal .md note is still a note (regression)', () => {
   assert.equal(res.drawings, 0)
   assert.equal(rows(db)[0].rel_path, 'n.md')
 })
+
+test('excalidraw .md whose Drawing block is a primitive imports as a note; import survives', () => {
+  const { db, dataDir } = freshVault()
+  const md = '---\nexcalidraw-plugin: parsed\n---\n## Drawing\n```json\n5\n```\n'
+  const res = importVault(db, dataDir, zipOf({ 'p.excalidraw.md': enc(md), 'ok.md': enc('# ok\n') }))
+  assert.equal(res.drawings, 0)
+  assert.equal(res.notes, 2)
+  assert.ok(res.warnings.some((w) => w.includes('p.excalidraw.md')))
+  assert.ok(rows(db).some((r) => r.rel_path === 'p.excalidraw.md'))
+})
+
+test('native .excalidraw containing a primitive falls back to an attachment', () => {
+  const { db, dataDir } = freshVault()
+  const res = importVault(db, dataDir, zipOf({ 'five.excalidraw': enc('5'), 'ok.md': enc('# ok\n') }))
+  assert.equal(res.drawings, 0)
+  assert.equal(res.attachments, 1)
+  assert.equal(res.notes, 1)
+})
