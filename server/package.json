@@ -1,0 +1,14 @@
+{
+  "name": "dsnotes-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node src/index.mjs",
+    "set-password": "node scripts/set-password.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0"
+  }
+}
