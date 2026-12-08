@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, Component } from 'react'
-import { sceneFromBody } from './drawing.js'
+import { sceneFromBody, sceneKey, createDrawingSaver } from './drawing.js'
 
 // serializeAsJSON is captured in the same factory that loads the canvas, so it
 // is set before the canvas can emit any onChange.
@@ -49,15 +49,17 @@ class LoadGuard extends Component {
   }
 }
 
-export default function DrawingEditor({ draft, onChange, onBack, saving, onDelete }) {
+export default function DrawingEditor({ noteId, draft, commitDrawing, onBack, saving, onDelete }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const confirmTimer = useRef(null)
-  const saveTimer = useRef(null)
-  const pending = useRef(null)
-  const first = useRef(true)
-  const onChangeRef = useRef(onChange)
-  onChangeRef.current = onChange
+  const commitRef = useRef(commitDrawing)
+  commitRef.current = commitDrawing
+  // The saver is bound to the drawing id captured at mount, never a late-resolved active id.
+  const saver = useRef(null)
+  if (!saver.current) {
+    saver.current = createDrawingSaver({ id: noteId, commit: (id, body) => commitRef.current(id, body) })
+  }
 
   // Initial scene is read once per mount; the parent must key this component per drawing.
   const initialData = useMemo(() => {
@@ -70,34 +72,22 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
   useEffect(
     () => () => {
       clearTimeout(confirmTimer.current)
-      clearTimeout(saveTimer.current)
-      const b = pending.current && pending.current()
-      if (b != null) onChangeRef.current({ body: b })
+      saver.current.flush() // commits to the mount-time id before unmounting
     },
     [],
   )
 
   function handleCanvasChange(elements, appState, files) {
-    // Excalidraw fires onChange once on mount; that is not a user edit.
-    if (first.current) {
-      first.current = false
-      return
-    }
-    pending.current = null
-    clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => {
-      pending.current = null
-      onChangeRef.current({ body: serializeFn(elements, appState, files, 'local') })
-    }, 800)
-    // Snapshot synchronously if unmounted before the timer fires.
-    pending.current = () => (serializeFn ? serializeFn(elements, appState, files, 'local') : null)
+    // Compares elements+files only (not appState), so pan/zoom/selection never save.
+    saver.current.schedule(sceneKey(elements, files), () =>
+      serializeFn ? serializeFn(elements, appState, files, 'local') : null,
+    )
   }
 
   function handleDelete() {
     if (confirmDelete) {
       clearTimeout(confirmTimer.current)
-      clearTimeout(saveTimer.current)
-      pending.current = null
+      saver.current.cancel()
       setConfirmDelete(false)
       onDelete()
     } else {
@@ -130,7 +120,7 @@ export default function DrawingEditor({ draft, onChange, onBack, saving, onDelet
       </header>
       <div className="notes-drawing-canvas">
         <LoadGuard key={attempt} onRetry={() => {
-            first.current = true
+            saver.current.resetBaseline()
             setAttempt((a) => a + 1)
           }}>
           <Suspense fallback={<div className="notes-drawing-msg">Loading drawing editor…</div>}>

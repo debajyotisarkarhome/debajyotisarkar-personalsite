@@ -126,6 +126,22 @@ export default function NotesApp({ onLogout }) {
     [saveNow],
   )
 
+  // Drawings persist directly to their own id (captured by DrawingEditor at mount),
+  // independent of the active note / markdown draft.
+  const savingCount = useRef(0)
+  const commitDrawing = useCallback(async (id, body) => {
+    savingCount.current += 1
+    setSaving(true)
+    try {
+      await api.updateNote(id, { body })
+    } catch (e) {
+      console.error('drawing save failed', e)
+    } finally {
+      savingCount.current -= 1
+      if (savingCount.current === 0) setSaving(false)
+    }
+  }, [])
+
   const onChange = useCallback(
     (patch) => {
       setDraft((d) => {
@@ -361,8 +377,9 @@ export default function NotesApp({ onLogout }) {
           {isDrawing ? (
             <DrawingEditor
               key={active.id}
+              noteId={active.id}
               draft={draft}
-              onChange={onChange}
+              commitDrawing={commitDrawing}
               onDelete={deleteActive}
               onBack={onBack}
               saving={saving}
