@@ -1,26 +1,14 @@
-import { Nav } from './components/Nav.jsx'
-import { Hero } from './components/Hero.jsx'
-import { Capabilities } from './components/Capabilities.jsx'
-import { Architecture } from './components/Architecture.jsx'
-import { Work } from './components/Work.jsx'
-import { About } from './components/About.jsx'
-import { Contact } from './components/Contact.jsx'
-import { Footer } from './components/Footer.jsx'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import Site from './routes/Site.jsx'
+import NotesRoute from './routes/NotesRoute.jsx'
 
 export default function App() {
   return (
-    <>
-      <div className="grid-bg" aria-hidden="true" />
-      <Nav />
-      <main className="stage">
-        <Hero />
-        <Capabilities />
-        <Architecture />
-        <Work />
-        <About />
-        <Contact />
-      </main>
-      <Footer />
-    </>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Site />} />
+        <Route path="/notes/*" element={<NotesRoute />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
