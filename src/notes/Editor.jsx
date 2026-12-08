@@ -10,6 +10,7 @@ export default function Editor({
   previewHtml,
   onPreviewClick,
   onDelete,
+  onBack,
   saving,
   mobileView,
   setMobileView,
@@ -33,6 +34,14 @@ export default function Editor({
   return (
     <section className={`notes-editor view-${mobileView}`}>
       <header className="notes-editor-head">
+        <button
+          type="button"
+          className="notes-editor-back"
+          onClick={onBack}
+          aria-label="Back to notes list"
+        >
+          ‹ Notes
+        </button>
         <input
           className="notes-title-input"
           value={draft.title}

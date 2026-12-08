@@ -290,6 +290,24 @@
   border-bottom: 1px solid var(--n-line);
 }
 
+/* Back-to-list control: hidden on desktop, shown in the narrow breakpoint. */
+.notes-editor-back {
+  display: none;
+  align-items: center;
+  flex: none;
+  background: transparent;
+  border: 1px solid var(--n-line-2);
+  border-radius: 6px;
+  padding: 0.4rem 0.6rem;
+  color: var(--n-text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.notes-editor-back:hover {
+  background: var(--n-panel-2);
+}
+
 .notes-title-input {
   flex: 1;
   background: transparent;
@@ -508,16 +526,28 @@
 }
 
 @media (max-width: 760px) {
+  /* Master–detail: the list fills the screen; opening a note replaces it with
+     a full-screen editor, and the back button returns to the list. One view at
+     a time, so neither feels cramped. */
   .notes-app {
     grid-template-columns: 1fr;
-    height: auto;
-    min-height: 100vh;
-    overflow: visible;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
   }
   .notes-sidebar {
     border-right: none;
-    border-bottom: 1px solid var(--n-line);
-    max-height: 42vh;
+    max-height: none;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  .notes-app--has-note .notes-sidebar {
+    display: none;
+  }
+  .notes-empty {
+    display: none;
+  }
+  .notes-editor-back {
+    display: inline-flex;
   }
   .notes-editor-toggle {
     display: flex;
@@ -533,7 +563,33 @@
   }
   .notes-textarea {
     border-right: none;
-    min-height: 50vh;
+    min-height: 0;
+  }
+  .notes-preview {
+    padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
+  }
+  /* 16px inputs stop iOS Safari from zooming in on focus. */
+  .notes-search,
+  .notes-textarea,
+  .ft-input,
+  .ft-move-select {
+    font-size: 16px;
+  }
+  /* Roomier tap targets on touch. */
+  .ft-label {
+    padding: 0.6rem 0.25rem;
+  }
+  .ft-act {
+    padding: 0.32rem 0.55rem;
+    font-size: 0.74rem;
+  }
+  .ft-tb,
+  .notes-foot-tools .notes-btn,
+  .notes-sidebar-foot .notes-btn {
+    padding: 0.55rem 0.8rem;
+  }
+  .notes-editor-toggle button {
+    padding: 0.5rem;
   }
 }
 

@@ -224,6 +224,12 @@ export default function NotesApp({ onLogout }) {
     setDraft(draftRef.current)
   }, [])
 
+  // Mobile back button: flush any pending edit, then return to the list view.
+  const onBack = useCallback(async () => {
+    await saveNow()
+    clearActive()
+  }, [saveNow, clearActive])
+
   // Re-sync the open note after a tree mutation (its name/folder/rel_path may have changed).
   const reloadActive = useCallback(async () => {
     const id = activeIdRef.current
@@ -299,7 +305,7 @@ export default function NotesApp({ onLogout }) {
   const displayed = results !== null ? results : notes
 
   return (
-    <div className="notes-app">
+    <div className={`notes-app${active ? ' notes-app--has-note' : ''}`}>
       <NoteList
         notes={displayed}
         searching={results !== null}
@@ -331,6 +337,7 @@ export default function NotesApp({ onLogout }) {
             previewHtml={previewHtml}
             onPreviewClick={onPreviewClick}
             onDelete={deleteActive}
+            onBack={onBack}
             saving={saving}
             mobileView={mobileView}
             setMobileView={setMobileView}
