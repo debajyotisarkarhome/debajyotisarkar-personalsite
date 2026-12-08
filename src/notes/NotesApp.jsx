@@ -4,7 +4,7 @@ import { renderMarkdown } from './markdown.js'
 import NoteList from './NoteList.jsx'
 import Editor from './Editor.jsx'
 import Backlinks from './Backlinks.jsx'
-import { buildTitleIndex } from './resolve.js'
+import { buildNoteIndex } from './resolve.js'
 
 const AUTOSAVE_MS = 800
 
@@ -20,17 +20,18 @@ export default function NotesApp({ onLogout }) {
   const [mobileView, setMobileView] = useState('write') // 'write' | 'preview' (narrow screens)
   const [saving, setSaving] = useState(false)
 
-  const indexRef = useRef(new Map()) // lowercased title -> id, over ALL notes
+  const indexRef = useRef(buildNoteIndex([])) // note index over ALL notes
   const draftRef = useRef(draft)
   const activeIdRef = useRef(null)
   const dirtyRef = useRef(false)
   const timerRef = useRef(null)
 
-  const resolveTitle = useCallback((title) => indexRef.current.get(title.toLowerCase()) ?? null, [])
+  const toIndexNote = (n) => ({ id: n.id, name: n.title, rel_path: `${n.title}.md`, folder: '' })
+  const noteHref = useCallback((id) => `#note-${id}`, [])
 
   const refreshAll = useCallback(async () => {
     const [all, tg] = await Promise.all([api.listNotes(), api.tags()])
-    indexRef.current = buildTitleIndex(all)
+    indexRef.current = buildNoteIndex(all.map(toIndexNote))
     setTags(tg)
     setNotes(activeTag ? await api.listNotes(activeTag) : all)
     setRev((r) => r + 1)
@@ -71,7 +72,9 @@ export default function NotesApp({ onLogout }) {
         body: draftRef.current.body,
       })
       setActive((cur) => (cur && cur.id === id ? { ...cur, ...updated } : cur))
-      indexRef.current.set(updated.title.toLowerCase(), id)
+      indexRef.current = buildNoteIndex(
+        [...indexRef.current.notes.filter((x) => x.id !== id), toIndexNote({ id, title: updated.title })],
+      )
       setNotes((cur) =>
         cur.map((n) => (n.id === id ? { ...n, title: updated.title } : n)),
       )
@@ -170,9 +173,14 @@ export default function NotesApp({ onLogout }) {
   )
 
   const previewHtml = useMemo(
-    () => renderMarkdown(draft.body, { resolve: resolveTitle }),
+    () => renderMarkdown(draft.body, {
+        noteIndex: indexRef.current,
+        fromPath: active ? `${draft.title}.md` : '',
+        attachmentUrl: (p) => p,
+        resolveNoteHref: noteHref,
+      }),
     // rev changes when the title index changes, re-resolving links.
-    [draft.body, rev, resolveTitle],
+    [draft.body, rev, noteHref, active, draft.title],
   )
 
   const selectTag = useCallback((tag) => {

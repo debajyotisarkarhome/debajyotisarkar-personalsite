@@ -1,5 +1,12 @@
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'isomorphic-dompurify'
+import { resolveLink, resolveAttachment } from './resolve.js'
+
+// Same split as server/src/parse.mjs splitFrontmatter.
+function splitFrontmatter(body) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(body)
+  return m ? { frontmatter: m[1], rest: body.slice(m[0].length) } : { frontmatter: null, rest: body }
+}
 
 function escapeAttr(s) {
   return String(s)
@@ -13,31 +20,161 @@ function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-// Inline rule: [[Title]] or [[Title|alias]]. The alias is shown; the title
-// is what resolves to a note.
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i
+const hasExt = (t) => /\.[^/.]+$/.test(t)
+const isAbsoluteUrl = (u) => /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u.trim())
+const dirOf = (p) => {
+  const i = String(p ?? '').lastIndexOf('/')
+  return i < 0 ? '' : p.slice(0, i)
+}
+
+function safeDecode(s) {
+  try { return decodeURIComponent(s) } catch { return s }
+}
+
+// Strip |alias, #sub and a leading ./ or / from a link target.
+function cleanPath(t) {
+  let x = String(t)
+  const pipe = x.indexOf('|')
+  if (pipe >= 0) x = x.slice(0, pipe)
+  const hash = x.indexOf('#')
+  if (hash >= 0) x = x.slice(0, hash)
+  return safeDecode(x).trim().replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '')
+}
+
+// Resolve an attachment target to a vault rel_path, or null.
+function attachmentRel(target, env, { relativeToNote }) {
+  const t = cleanPath(target)
+  if (!t) return null
+  if (env.attachmentIndex) {
+    const hit = resolveAttachment(t, env.fromPath, env.attachmentIndex)
+    if (hit) return hit
+    if (relativeToNote === false) return null
+  }
+  if (relativeToNote && !t.includes('/')) {
+    const d = dirOf(env.fromPath)
+    return d ? `${d}/${t}` : t
+  }
+  return t
+}
+
+function noteAnchor(env, target, label) {
+  const id = env.noteIndex ? resolveLink(target, env.fromPath, env.noteIndex) : null
+  const title = cleanPath(target).replace(/\.md$/i, '')
+  if (id == null) {
+    return `<a class="wikilink wikilink-unresolved" data-note-title="${escapeAttr(title)}">${escapeHtml(label)}</a>`
+  }
+  const href =
+    typeof env.resolveNoteHref === 'function' ? env.resolveNoteHref(id, target) : null
+  const hrefAttr = href ? ` href="${escapeAttr(href)}"` : ''
+  return `<a class="wikilink wikilink-resolved" data-note-title="${escapeAttr(title)}" data-note-id="${escapeAttr(id)}"${hrefAttr}>${escapeHtml(label)}</a>`
+}
+
+function downloadAnchor(env, rel, label) {
+  const url = env.attachmentUrl ? env.attachmentUrl(rel) : rel
+  return `<a class="attachment-link" href="${escapeAttr(url)}" download>${escapeHtml(label)}</a>`
+}
+
+// Inline rule: [[Target]], [[Target|alias]] and the embed form ![[Target]].
+// The alias is shown; the target is what resolves. A `\|` (table-escaped pipe)
+// is treated as the alias separator too.
 function wikilinkPlugin(md) {
-  md.inline.ruler.before('link', 'wikilink', (state, silent) => {
+  md.inline.ruler.before('image', 'wikilink', (state, silent) => {
     const pos = state.pos
-    if (state.src.charCodeAt(pos) !== 0x5b || state.src.charCodeAt(pos + 1) !== 0x5b) {
+    const embed = state.src.charCodeAt(pos) === 0x21
+    const start = embed ? pos + 1 : pos
+    if (state.src.charCodeAt(start) !== 0x5b || state.src.charCodeAt(start + 1) !== 0x5b) {
       return false
     }
-    const match = /^\[\[([^\]]+)\]\]/.exec(state.src.slice(pos))
+    const match = /^\[\[([^\]\n]+)\]\]/.exec(state.src.slice(start))
     if (!match) return false
     if (!silent) {
-      const [titlePart, aliasPart] = match[1].split('|')
-      const token = state.push('wikilink', '', 0)
-      token.meta = { title: titlePart.trim(), label: (aliasPart || titlePart).trim() }
+      const inner = match[1]
+      const m = /^((?:[^|\\]|\\(?!\|))*)\\?\|([\s\S]*)$/.exec(inner)
+      const target = (m ? m[1] : inner).trim()
+      const alias = m ? m[2].trim() : ''
+      const token = state.push(embed ? 'wikiembed' : 'wikilink', '', 0)
+      token.meta = { target, alias }
     }
-    state.pos += match[0].length
+    state.pos = start + match[0].length
     return true
   })
 
-  md.renderer.rules.wikilink = (tokens, idx, _opts, env) => {
-    const { title, label } = tokens[idx].meta
-    const id = env && typeof env.resolve === 'function' ? env.resolve(title) : null
-    const cls = id ? 'wikilink wikilink-resolved' : 'wikilink wikilink-unresolved'
-    const idAttr = id ? ` data-note-id="${escapeAttr(id)}"` : ''
-    return `<a class="${cls}" data-note-title="${escapeAttr(title)}"${idAttr}>${escapeHtml(label)}</a>`
+  md.renderer.rules.wikilink = (tokens, idx, _o, env) => {
+    const { target, alias } = tokens[idx].meta
+    return noteAnchor(env, target, alias || cleanPath(target).replace(/\.md$/i, '') || target)
+  }
+
+  md.renderer.rules.wikiembed = (tokens, idx, _o, env) => {
+    const { target, alias } = tokens[idx].meta
+    const t = cleanPath(target)
+    if (!hasExt(t) || /\.md$/i.test(t)) {
+      // Note embed: rendered as a link to the note.
+      return noteAnchor(env, target, alias || t.replace(/\.md$/i, '') || target)
+    }
+    const rel = attachmentRel(target, env, { relativeToNote: false })
+    if (!rel) {
+      return `<span class="attachment-missing">${escapeHtml(t)}</span>`
+    }
+    if (IMAGE_EXT.test(t)) {
+      const url = env.attachmentUrl ? env.attachmentUrl(rel) : rel
+      // |200 or |200x100 are Obsidian size hints; anything else is alt text.
+      const size = /^(\d+)(?:x(\d+))?$/.exec(alias)
+      const w = size ? ` width="${size[1]}"` : ''
+      const h = size && size[2] ? ` height="${size[2]}"` : ''
+      const alt = size ? t : alias || t
+      return `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}"${w}${h}>`
+    }
+    return downloadAnchor(env, rel, t)
+  }
+
+  // Standard markdown: rewrite RELATIVE image src / link href.
+  md.renderer.rules.image = (tokens, idx, _o, env) => {
+    const token = tokens[idx]
+    const src = token.attrGet('src') || ''
+    const alt = token.content
+    if (!src || isAbsoluteUrl(src)) {
+      return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`
+    }
+    const rel = attachmentRel(src, env, { relativeToNote: true })
+    const t = cleanPath(src)
+    if (IMAGE_EXT.test(t) || !hasExt(t)) {
+      const url = env.attachmentUrl ? env.attachmentUrl(rel) : rel
+      return `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}">`
+    }
+    return downloadAnchor(env, rel, alt || t)
+  }
+
+  const defaultLinkOpen =
+    md.renderer.rules.link_open ||
+    ((tokens, idx, opts, _env, self) => self.renderToken(tokens, idx, opts))
+  md.renderer.rules.link_open = (tokens, idx, opts, env, self) => {
+    const token = tokens[idx]
+    const href = token.attrGet('href') || ''
+    if (!href || isAbsoluteUrl(href)) return defaultLinkOpen(tokens, idx, opts, env, self)
+    const t = cleanPath(href)
+    if (!hasExt(t) || /\.md$/i.test(t)) {
+      const id = env.noteIndex ? resolveLink(href, env.fromPath, env.noteIndex) : null
+      if (id == null) {
+        token.attrs = [
+          ['class', 'wikilink wikilink-unresolved'],
+          ['data-note-title', t.replace(/\.md$/i, '')],
+        ]
+      } else {
+        const to = typeof env.resolveNoteHref === 'function' ? env.resolveNoteHref(id, href) : null
+        token.attrs = [
+          ['class', 'wikilink wikilink-resolved'],
+          ['data-note-title', t.replace(/\.md$/i, '')],
+          ['data-note-id', String(id)],
+          ...(to ? [['href', to]] : []),
+        ]
+      }
+    } else {
+      const rel = attachmentRel(href, env, { relativeToNote: true })
+      token.attrSet('href', env.attachmentUrl ? env.attachmentUrl(rel) : rel)
+      token.attrSet('download', '')
+    }
+    return defaultLinkOpen(tokens, idx, opts, env, self)
   }
 }
 
@@ -70,12 +207,15 @@ const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
   .use(wikilinkPlugin)
   .use(hashtagPlugin)
 
-// Render note markdown to sanitized HTML. `resolve(title)` maps a wikilink
-// title to a note id (or null when the target does not exist).
-export function renderMarkdown(body, { resolve } = {}) {
-  const raw = md.render(body || '', { resolve })
+// Render note markdown to sanitized HTML. Leading frontmatter is hidden.
+// Options: noteIndex (buildNoteIndex), fromPath (rel_path of the note being
+// rendered), attachmentUrl(relPath) -> url, resolveNoteHref(noteId) -> href,
+// and optionally attachmentIndex (buildAttachmentIndex).
+export function renderMarkdown(body, opts = {}) {
+  const { rest } = splitFrontmatter(body || '')
+  const raw = md.render(rest, opts)
   // DOMPurify defaults strip <script>, event handlers, and javascript:/data:
   // URIs, and keep data-* attributes and class — exactly what the wikilink and
   // tag anchors need.
-  return DOMPurify.sanitize(raw, { ADD_ATTR: ['target'] })
+  return DOMPurify.sanitize(raw, { ADD_ATTR: ['target', 'download'] })
 }
