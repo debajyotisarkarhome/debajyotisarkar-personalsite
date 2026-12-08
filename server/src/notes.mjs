@@ -21,6 +21,14 @@ function syncLinksTags(db, id, body) {
   for (const g of extractTags(body)) tag.run(id, g)
 }
 
+// Turn free text into a safe FTS5 MATCH expression: each word becomes a
+// quoted prefix term, AND-ed together. Returns null when nothing is searchable.
+function ftsQuery(q) {
+  const tokens = q.match(/[\p{L}\p{N}_]+/gu)
+  if (!tokens || tokens.length === 0) return null
+  return tokens.map((t) => `"${t}"*`).join(' ')
+}
+
 function backlinksFor(db, title) {
   return db
     .prepare(
@@ -95,5 +103,24 @@ export async function notesRoutes(fastify, opts) {
     // links/tags cascade via FK ON DELETE CASCADE; fts row via AFTER DELETE trigger.
     const info = db.prepare('DELETE FROM notes WHERE id = ?').run(req.params.id)
     return { ok: true, deleted: info.changes }
+  })
+
+  fastify.get('/api/search', async (req) => {
+    const match = ftsQuery(String(req.query?.q ?? '').trim())
+    if (!match) return []
+    const rows = db
+      .prepare(
+        'SELECT n.id, n.title, n.body FROM notes_fts f JOIN notes n ON n.rowid = f.rowid ' +
+          'WHERE notes_fts MATCH ? ORDER BY rank',
+      )
+      .all(match)
+    return rows.map((r) => ({ id: r.id, title: r.title, excerpt: makeExcerpt(r.body) }))
+  })
+
+  fastify.get('/api/tags', async () => {
+    return db
+      .prepare('SELECT DISTINCT tag FROM tags ORDER BY tag COLLATE NOCASE')
+      .all()
+      .map((r) => r.tag)
   })
 }
