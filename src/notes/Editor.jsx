@@ -1,8 +1,50 @@
-import { lazy, Suspense, useState, useRef, useEffect } from 'react'
+import { lazy, Suspense, useState, useRef, useEffect, useMemo, Component } from 'react'
 import Properties from './Properties.jsx'
 
 // CodeMirror is heavy; keep it out of the main entry.
-const MarkdownEditor = lazy(() => import('./MarkdownEditor.jsx'))
+// A rejected lazy stays rejected, so each retry builds a fresh one.
+function loadMarkdownEditor() {
+  return lazy(() => import('./MarkdownEditor.jsx'))
+}
+
+// Catches a rejected lazy import (e.g. offline) and offers a retry, keeping the
+// note editable with a plain textarea meanwhile. Mirrors DrawingEditor's LoadGuard.
+class LoadGuard extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    if (this.state.failed) {
+      const { body, onBodyChange, onBlur, onRetry } = this.props
+      return (
+        <div className="notes-md-editor notes-md-fallback">
+          <div className="notes-drawing-msg" role="alert">
+            Couldn't load the rich editor.{' '}
+            <button
+              type="button"
+              className="notes-btn"
+              onClick={() => {
+                this.setState({ failed: false })
+                onRetry()
+              }}
+            >
+              Retry
+            </button>
+          </div>
+          <textarea
+            className="notes-md-fallback-text"
+            value={body}
+            onChange={(e) => onBodyChange(e.target.value)}
+            onBlur={onBlur}
+            aria-label="Note body"
+          />
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 // Center pane: title, then one pane at a time — the markdown textarea or the
 // live preview — switched by the Write/Preview toggle, at every width.
@@ -19,6 +61,8 @@ export default function Editor({
   setMobileView,
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const MarkdownEditor = useMemo(() => loadMarkdownEditor(), [attempt])
   const confirmTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(confirmTimer.current), [])
@@ -80,14 +124,21 @@ export default function Editor({
       </div>
 
       <div className="notes-editor-panes">
-        <Suspense fallback={<div className="notes-md-editor" />}>
-          <MarkdownEditor
-            value={draft.body}
-            onChange={(body) => onChange({ body })}
-            onBlur={onBlur}
-            placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
-          />
-        </Suspense>
+        <LoadGuard
+          body={draft.body}
+          onBodyChange={(body) => onChange({ body })}
+          onBlur={onBlur}
+          onRetry={() => setAttempt((n) => n + 1)}
+        >
+          <Suspense fallback={<div className="notes-md-editor notes-md-loading">Loading editor…</div>}>
+            <MarkdownEditor
+              value={draft.body}
+              onChange={(body) => onChange({ body })}
+              onBlur={onBlur}
+              placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
+            />
+          </Suspense>
+        </LoadGuard>
         <div className="notes-preview">
           <Properties body={draft.body} />
           {/* previewHtml is always the DOMPurify-sanitized output of renderMarkdown */}

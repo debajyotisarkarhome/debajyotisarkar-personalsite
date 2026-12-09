@@ -16,3 +16,9 @@
 ## Concerns
 - Resolved in self-review: external value replacements are annotated, excluded from history (no cross-note undo) and do not fire onChange (so switching notes never marks the draft dirty).
 - CM chunk is 504 kB (lazy); Suspense fallback is an empty host div on first load.
+
+## Fix report (review Important: lazy chunk failure)
+- `Editor.jsx`: added `LoadGuard` error boundary (mirrors DrawingEditor's) around the Suspense. On chunk load failure it shows "Couldn't load the rich editor." + Retry and a plain `<textarea>` (onChange -> `onChange({body})`, onBlur) so the note stays editable. Retry bumps an `attempt` state that rebuilds the `lazy()` via `useMemo` (a rejected lazy stays rejected).
+- Suspense fallback now shows "Loading editor…".
+- `notes.css`: styles for `.notes-md-loading`, `.notes-md-fallback`, `.notes-md-fallback-text`.
+- Commands: `npm run build` -> built, MarkdownEditor chunk 504.13 kB; `node --test src/notes/*.test.js` -> pass 61, fail 0. Boundary behavior is browser-pass-verified later.
