@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react'
 import { EditorState, Annotation, Transaction } from '@codemirror/state'
 import { EditorView, placeholder as placeholderExt, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { markdown } from '@codemirror/lang-markdown'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { GFM } from '@lezer/markdown'
+import { livePreview } from './livepreview/livePreview.js'
 
 // Marks doc replacements that came from the `value` prop (not the user).
 const external = Annotation.define()
@@ -30,7 +32,7 @@ const theme = EditorView.theme(
 // CodeMirror 6 source editor for a note body. Plain-string contract:
 // onChange(nextBody) on user edits; `value` changes from outside (e.g.
 // switching notes) replace the doc only when they differ from it.
-export default function MarkdownEditor({ value, onChange, onBlur, placeholder }) {
+export default function MarkdownEditor({ value, onChange, onBlur, placeholder, opts }) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
   // Latest callbacks, so the once-built editor never calls a stale closure.
@@ -45,7 +47,10 @@ export default function MarkdownEditor({ value, onChange, onBlur, placeholder })
         extensions: [
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          markdown(),
+          // GFM so the tree exposes Strikethrough (and, for later tasks,
+          // Table / task-list nodes) for the Live Preview engine to match.
+          markdown({ base: markdownLanguage, extensions: [GFM] }),
+          livePreview(opts ?? {}),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             'aria-label': 'Note body',

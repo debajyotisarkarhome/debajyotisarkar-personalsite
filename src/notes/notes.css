@@ -988,3 +988,15 @@
 .notes-drawing-canvas { flex: 1; min-height: 0; position: relative; }
 .notes-drawing-canvas .excalidraw { height: 100%; }
 .notes-drawing-msg { padding: 24px; color: var(--n-cyan); }
+
+/* Live Preview inline emphasis. Decoration.mark only adds a class, so the
+   rendered look lives here; markers are hidden by Decoration.replace. */
+.cm-strong { font-weight: 700; }
+.cm-em { font-style: italic; }
+.cm-strike { text-decoration: line-through; }
+.cm-code {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  background: var(--n-panel-2);
+  border-radius: 3px;
+  padding: 0.05em 0.3em;
+}
