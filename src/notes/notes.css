@@ -1,19 +1,22 @@
-/* Notes app styles. Control-surface palette, shared with the main site:
-   graphite base, amber (OT/physical) + cyan (IT/digital) accents,
-   Space Grotesk display / IBM Plex Sans body / IBM Plex Mono data. */
+/* Hallmark · shape: kept · genre: modern-minimal · theme: Console (by request) · redesign: full · scope: app
+ * the Notes app recomposed inside its own shell on the shared Console system; amber = a person, cool = an instrument, Host Grotesk UI with Atkinson Hyperlegible Mono for what was measured; all routes, handlers and test hooks kept · console: graphite · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, an app restyle swept to 0 FAIL; the --n-* names are re-pointed at the shared Console tokens so every rule inherits the palette */
+/* Hallmark · dismissed 3 · .cm-blockquote is a markdown blockquote; a left accent rule is its conventional mark, not a card side stripe */
 
 .notes-app,
 .notes-gate {
-  --n-bg: #0f1115;
-  --n-panel: #14181f;
-  --n-panel-2: #191e26;
-  --n-line: rgba(255, 255, 255, 0.07);
-  --n-line-2: rgba(255, 255, 255, 0.12);
-  --n-text: #e9ecf2;
-  --n-muted: #9aa3b2;
-  --n-amber: #f2a341;
-  --n-cyan: #53c6e6;
-  --n-danger: #f2726a;
+  --n-bg: var(--color-paper-3);
+  --n-panel: var(--color-paper);
+  --n-panel-2: var(--color-paper-2);
+  --n-line: var(--color-rule);
+  --n-line-2: var(--color-rule-2);
+  --n-text: var(--color-ink);
+  --n-muted: var(--color-muted);
+  --n-amber: var(--color-accent);
+  --n-cyan: var(--color-cool);
+  --n-danger: var(--color-bad);
+  --n-shadow: 0 8px 24px color-mix(in oklab, var(--color-paper-3) 65%, transparent);
+  --n-backdrop: color-mix(in oklab, var(--color-paper-3) 72%, transparent);
 }
 
 /* ---------- login gate ---------- */
@@ -26,7 +29,7 @@
   gap: 1rem;
   background: var(--n-bg);
   color: var(--n-text);
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   padding: 2rem;
 }
 
@@ -43,7 +46,7 @@
 }
 
 .notes-login-title {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-size: 1.5rem;
   font-weight: 600;
   margin: 0;
@@ -80,7 +83,7 @@
 
 .notes-login-btn {
   background: var(--n-amber);
-  color: #0f1115;
+  color: var(--color-accent-ink);
   border: none;
   border-radius: 7px;
   padding: 0.6rem 1rem;
@@ -88,11 +91,11 @@
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.05s ease;
+  transition: background 0.15s ease, transform 0.05s ease;
 }
 
 .notes-login-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  background: color-mix(in oklab, var(--color-accent) 88%, white);
 }
 
 .notes-login-btn:active:not(:disabled) {
@@ -100,7 +103,8 @@
 }
 
 .notes-login-btn:disabled {
-  opacity: 0.45;
+  background: var(--color-paper-2);
+  color: var(--color-muted);
   cursor: not-allowed;
 }
 
@@ -111,7 +115,7 @@
   height: 100vh;
   background: var(--n-bg);
   color: var(--n-text);
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  font-family: var(--font-body);
   overflow: hidden;
 }
 
@@ -143,7 +147,7 @@
 
 .notes-btn-accent {
   background: var(--n-amber);
-  color: #0f1115;
+  color: var(--color-accent-ink);
   border-color: var(--n-amber);
 }
 .notes-btn-accent:hover {
@@ -161,7 +165,7 @@
 }
 .notes-btn-danger:hover,
 .notes-btn-danger.is-armed {
-  background: rgba(242, 114, 106, 0.14);
+  background: var(--color-bad-soft);
   border-color: var(--n-danger);
 }
 
@@ -183,7 +187,7 @@
 }
 
 .notes-brand {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-size: 1.1rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -210,10 +214,10 @@
 }
 
 .notes-tag-chip {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.72rem;
   color: var(--n-cyan);
-  background: rgba(83, 198, 230, 0.08);
+  background: var(--color-cool-soft);
   border: 1px solid transparent;
   border-radius: 5px;
   padding: 0.2rem 0.45rem;
@@ -221,10 +225,10 @@
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .notes-tag-chip:hover {
-  border-color: rgba(83, 198, 230, 0.4);
+  border-color: color-mix(in oklab, var(--color-cool) 45%, transparent);
 }
 .notes-tag-chip.is-active {
-  background: rgba(83, 198, 230, 0.18);
+  background: var(--color-cool-soft);
   border-color: var(--n-cyan);
 }
 
@@ -335,7 +339,7 @@
   border: none;
   outline: none;
   color: var(--n-text);
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -346,7 +350,7 @@
 }
 
 .notes-save-state {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.68rem;
   color: var(--n-muted);
   text-transform: lowercase;
@@ -391,7 +395,7 @@
   outline: none;
   background: var(--n-bg);
   color: var(--n-text);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.9rem;
   line-height: 1.6;
   padding: 1.1rem 1.25rem;
@@ -407,10 +411,8 @@
 }
 
 .notes-backlinks-head {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-family: var(--font-body);
+  font-size: 0.75rem;
   color: var(--n-muted);
   margin: 0 0 0.75rem;
   font-weight: 500;
@@ -542,11 +544,9 @@
 .ft-target {
   flex: 1;
   min-width: 0;
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 0.68rem;
+  font-family: var(--font-outlier);
+  font-size: 0.72rem;
   color: var(--n-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -611,7 +611,7 @@
 }
 .ft-row.is-drop {
   border-color: var(--n-cyan);
-  background: rgba(83, 198, 230, 0.1);
+  background: var(--color-cool-soft);
 }
 
 .ft-label {
@@ -639,7 +639,7 @@
   outline-offset: 1px;
 }
 .ft-folder .ft-name {
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-weight: 600;
 }
 .ft-note .ft-name {
@@ -713,7 +713,7 @@
   gap: 0.4rem;
 }
 .ft-count {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.66rem;
   color: var(--n-muted);
 }
@@ -728,7 +728,7 @@
   display: inline-flex;
 }
 .ft-act {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.64rem;
   color: var(--n-muted);
   background: transparent;
@@ -745,7 +745,7 @@
 .ft-act-danger.is-armed {
   color: var(--n-danger);
   border-color: var(--n-danger);
-  background: rgba(242, 114, 106, 0.14);
+  background: var(--color-bad-soft);
 }
 .ft-act:disabled {
   opacity: 0.45;
@@ -771,7 +771,7 @@
   padding: 0.6rem 0.7rem;
   border: 1px solid var(--n-danger);
   border-radius: 7px;
-  background: rgba(242, 114, 106, 0.08);
+  background: var(--color-bad-soft);
   font-size: 0.78rem;
   line-height: 1.45;
 }
@@ -779,7 +779,7 @@
   margin: 0 0 0.5rem;
 }
 .ft-confirm code {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   color: var(--n-amber);
 }
 .ft-confirm-btns {
@@ -814,7 +814,7 @@
   min-width: 0;
 }
 .notes-prop dt {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.68rem;
   color: var(--n-muted);
   text-transform: lowercase;
@@ -852,7 +852,7 @@
   background: var(--n-panel-2);
   border: 1px solid var(--n-line-2);
   border-radius: 7px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--n-shadow);
 }
 .notes-menu button {
   text-align: left;
@@ -881,7 +881,7 @@
   z-index: 50;
   display: grid;
   place-items: center;
-  background: rgba(8, 10, 13, 0.72);
+  background: var(--n-backdrop);
 }
 .notes-modal {
   width: min(30rem, 92vw);
@@ -896,8 +896,9 @@
 }
 .notes-modal h2 {
   margin: 0 0 0.8rem;
-  font-family: 'Space Grotesk', system-ui, sans-serif;
+  font-family: var(--font-display);
   font-size: 1.05rem;
+  text-wrap: balance;
 }
 .notes-field {
   display: flex;
@@ -953,7 +954,7 @@
 .cm-em { font-style: italic; }
 .cm-strike { text-decoration: line-through; }
 .cm-code {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   background: var(--n-panel-2);
   border-radius: 3px;
   padding: 0.05em 0.3em;
@@ -976,7 +977,7 @@
 }
 
 .cm-codeblock {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   background: var(--n-panel-2);
   padding: 0 12px;
 }
@@ -1007,7 +1008,7 @@
 .cm-wikilink {
   color: var(--n-cyan);
   text-decoration: none;
-  border-bottom: 1px solid rgba(83, 198, 230, 0.35);
+  border-bottom: 1px solid color-mix(in oklab, var(--color-cool) 40%, transparent);
   cursor: pointer;
 }
 .cm-link:hover,
@@ -1023,7 +1024,7 @@
 .cm-wikilink-unresolved {
   cursor: pointer;
   color: var(--n-amber);
-  border-bottom: 1px dashed rgba(242, 163, 65, 0.5);
+  border-bottom: 1px dashed color-mix(in oklab, var(--color-accent) 50%, transparent);
 }
 .cm-wikilink-unresolved:hover {
   border-bottom-color: var(--n-amber);
@@ -1052,7 +1053,7 @@
 .cm-attachment-link {
   color: var(--n-cyan);
   text-decoration: none;
-  border-bottom: 1px solid rgba(83, 198, 230, 0.35);
+  border-bottom: 1px solid color-mix(in oklab, var(--color-cool) 40%, transparent);
   cursor: pointer;
 }
 .cm-attachment-link:hover {
@@ -1081,7 +1082,7 @@
 .cm-frontmatter {
   color: var(--n-muted);
   background: var(--n-panel-2);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: var(--font-outlier);
   font-size: 0.85em;
 }
 
@@ -1095,7 +1096,7 @@
   background: var(--n-panel-2);
   border: 1px solid var(--n-line-2);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--n-shadow);
   color: var(--n-text);
   max-height: calc(100vh - 16px);
   overflow-y: auto;
@@ -1112,9 +1113,9 @@
 .notes-ctxmenu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-xs);
   width: 100%;
-  padding: 7px 10px;
+  padding: var(--space-xs) var(--space-sm);
   border: 0;
   border-radius: 5px;
   background: transparent;
@@ -1133,7 +1134,7 @@
 .notes-ctxmenu-item.is-danger { color: var(--n-danger); }
 .notes-ctxmenu-item[aria-disabled='true'],
 .notes-ctxmenu-item:disabled {
-  opacity: 0.45;
-  cursor: default;
+  color: var(--color-rule-2);
+  cursor: not-allowed;
   pointer-events: none;
 }

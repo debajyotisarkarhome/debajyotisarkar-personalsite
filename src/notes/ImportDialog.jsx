@@ -101,7 +101,7 @@ export default function ImportDialog({ onImport, onClose }) {
               </div>
             )}
 
-            {busy && <p className="notes-busy" role="status">Importing… this can take a while. Don't close this page.</p>}
+            {busy && <p className="notes-busy" role="status">Importing… this can take a while. Don’t close this page.</p>}
             {error && <p className="ft-error" role="alert">{error}</p>}
 
             {!confirming && (

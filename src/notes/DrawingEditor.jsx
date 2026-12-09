@@ -31,7 +31,7 @@ class LoadGuard extends Component {
     if (this.state.failed) {
       return (
         <div className="notes-drawing-msg" role="alert">
-          Couldn't load the drawing editor.{' '}
+          Couldn’t load the drawing editor.{' '}
           <button
             type="button"
             className="notes-btn"

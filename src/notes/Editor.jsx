@@ -21,7 +21,7 @@ class LoadGuard extends Component {
       return (
         <div className="notes-md-editor notes-md-fallback">
           <div className="notes-drawing-msg" role="alert">
-            Couldn't load the rich editor.{' '}
+            Couldn’t load the rich editor.{' '}
             <button
               type="button"
               className="notes-btn"
