@@ -32,12 +32,12 @@ const theme = EditorView.theme(
 // CodeMirror 6 source editor for a note body. Plain-string contract:
 // onChange(nextBody) on user edits; `value` changes from outside (e.g.
 // switching notes) replace the doc only when they differ from it.
-export default function MarkdownEditor({ value, onChange, onBlur, placeholder, opts }) {
+export default function MarkdownEditor({ value, onChange, onBlur, placeholder, opts, onToggleTask }) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
   // Latest callbacks, so the once-built editor never calls a stale closure.
-  const cbRef = useRef({ onChange, onBlur })
-  cbRef.current = { onChange, onBlur }
+  const cbRef = useRef({ onChange, onBlur, onToggleTask })
+  cbRef.current = { onChange, onBlur, onToggleTask }
 
   useEffect(() => {
     const view = new EditorView({
@@ -50,7 +50,7 @@ export default function MarkdownEditor({ value, onChange, onBlur, placeholder, o
           // GFM so the tree exposes Strikethrough (and, for later tasks,
           // Table / task-list nodes) for the Live Preview engine to match.
           markdown({ base: markdownLanguage, extensions: [GFM] }),
-          livePreview(opts ?? {}),
+          livePreview({ ...opts, onToggleTask: (i) => cbRef.current.onToggleTask?.(i) }),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             'aria-label': 'Note body',

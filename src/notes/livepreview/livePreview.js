@@ -1,6 +1,7 @@
 import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { rangesIntersect } from './engine.js'
+import { taskIndexAt } from './tasks.js'
 
 // Live Preview engine (Obsidian-style).
 //
@@ -100,6 +101,33 @@ class BulletWidget extends WidgetType {
     return el
   }
 }
+// Real checkbox replacing `- [ ]`. The index is computed at build time (the set
+// is rebuilt on every doc change) and the callback is read from `opts` at click
+// time, so it always reaches the current note's handler.
+class CheckboxWidget extends WidgetType {
+  constructor(checked, index, opts) {
+    super()
+    this.checked = checked
+    this.index = index
+    this.opts = opts
+  }
+  eq(other) {
+    return other.checked === this.checked && other.index === this.index
+  }
+  toDOM() {
+    const el = document.createElement('input')
+    el.type = 'checkbox'
+    el.className = 'cm-task-checkbox'
+    el.checked = this.checked
+    // Don't let the click move the caret into the line (which would reveal it).
+    el.addEventListener('mousedown', (e) => e.preventDefault())
+    el.addEventListener('change', () => this.opts.onToggleTask?.(this.index))
+    return el
+  }
+  ignoreEvent() {
+    return true
+  }
+}
 const RULE_REPLACE = Decoration.replace({ widget: new RuleWidget() })
 const BULLET_REPLACE = Decoration.replace({ widget: new BulletWidget() })
 
@@ -122,7 +150,7 @@ function hideWithSpace(state, decos, from, to, line) {
   decos.push(HIDE_MARKER.range(from, end))
 }
 
-function decorateBlock(nodeRef, state, decos, range) {
+function decorateBlock(nodeRef, state, decos, range, opts) {
   const { name } = nodeRef
   const headingLine = HEADING_LINE[name]
   if (headingLine) {
@@ -151,11 +179,30 @@ function decorateBlock(nodeRef, state, decos, range) {
     case 'ListMark': {
       const line = state.doc.lineAt(nodeRef.from)
       if (lineRevealed(state, line)) return
+      // Task lines get only the checkbox (see TaskMarker), never a bullet.
+      if (nodeRef.node.nextSibling?.name === 'Task') return
       if (nodeRef.node.parent?.parent?.name === 'BulletList') {
         decos.push(BULLET_REPLACE.range(nodeRef.from, nodeRef.to))
       } else {
         decos.push(NUMBER_MARK.range(nodeRef.from, nodeRef.to))
       }
+      return
+    }
+    case 'TaskMarker': {
+      // Tree: ListItem > [ListMark, Task > TaskMarker]. Replace `- [ ]` whole.
+      const mark = nodeRef.node.parent?.prevSibling
+      if (mark?.name !== 'ListMark') return
+      const line = state.doc.lineAt(nodeRef.from)
+      if (lineRevealed(state, line)) return
+      const index = taskIndexAt(state.doc, line.number)
+      if (index === null) return
+      const checked = state.doc.sliceString(nodeRef.from + 1, nodeRef.from + 2) !== ' '
+      decos.push(
+        Decoration.replace({ widget: new CheckboxWidget(checked, index, opts) }).range(
+          mark.from,
+          nodeRef.to,
+        ),
+      )
       return
     }
     case 'FencedCode':
@@ -175,7 +222,7 @@ function decorateBlock(nodeRef, state, decos, range) {
   }
 }
 
-function buildDecorations(view) {
+function buildDecorations(view, opts) {
   const { state } = view
   const decos = []
   for (const range of view.visibleRanges) {
@@ -184,7 +231,7 @@ function buildDecorations(view) {
       to: range.to,
       enter: (nodeRef) => {
         decorateInline(nodeRef, state, decos)
-        decorateBlock(nodeRef, state, decos, range)
+        decorateBlock(nodeRef, state, decos, range, opts)
       },
     })
   }
@@ -193,21 +240,19 @@ function buildDecorations(view) {
   return Decoration.set(decos, true)
 }
 
-// `opts` is an open bag: unknown keys are ignored. This task reads none of
-// them; later tasks thread in noteIndex, fromPath, resolveNoteHref,
-// attachmentUrl, onOpenNote, onTag, onToggleTask without changing this
-// signature.
+// `opts` is an open bag: unknown keys are ignored. Reads `onToggleTask` so far;
+// later tasks thread in noteIndex, fromPath, resolveNoteHref, attachmentUrl,
+// onOpenNote, onTag without changing this signature.
 export function livePreview(opts = {}) {
-  void opts
   return ViewPlugin.fromClass(
     class {
       constructor(view) {
-        this.decorations = buildDecorations(view)
+        this.decorations = buildDecorations(view, opts)
       }
 
       update(update) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = buildDecorations(update.view)
+          this.decorations = buildDecorations(update.view, opts)
         }
       }
     },

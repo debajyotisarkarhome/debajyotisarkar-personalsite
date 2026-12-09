@@ -1026,6 +1026,15 @@
 
 .cm-list-bullet { color: var(--n-amber); display: inline-block; width: 1em; text-align: center; }
 .cm-list-num { color: var(--n-amber); }
+.cm-task-checkbox {
+  appearance: auto;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.5em 0 0.1em;
+  vertical-align: -0.12em;
+  accent-color: var(--n-amber);
+  cursor: pointer;
+}
 
 .cm-hr {
   display: block;

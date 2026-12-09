@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState, useRef, useEffect, useMemo, Component } from 'react'
 import Properties from './Properties.jsx'
+import { toggleTask } from './markdown.js'
 
 // CodeMirror is heavy; keep it out of the main entry.
 // A rejected lazy stays rejected, so each retry builds a fresh one.
@@ -135,6 +136,7 @@ export default function Editor({
               value={draft.body}
               onChange={(body) => onChange({ body })}
               onBlur={onBlur}
+              onToggleTask={(i) => onChange({ body: toggleTask(draft.body, i) })}
               placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
             />
           </Suspense>
