@@ -47,19 +47,15 @@ class LoadGuard extends Component {
   }
 }
 
-// Center pane: title, then one pane at a time — the markdown textarea or the
-// live preview — switched by the Write/Preview toggle, at every width.
+// Center pane: title, the frontmatter properties strip, then the Live Preview
+// editor as the single markdown surface (no Write/Preview toggle).
 export default function Editor({
   draft,
   onChange,
   onBlur,
-  previewHtml,
-  onPreviewClick,
   onDelete,
   onBack,
   saving,
-  mobileView,
-  setMobileView,
   noteIndex,
   fromPath,
   resolveNoteHref,
@@ -87,7 +83,7 @@ export default function Editor({
   }
 
   return (
-    <section className={`notes-editor view-${mobileView}`}>
+    <section className="notes-editor">
       <header className="notes-editor-head">
         <button
           type="button"
@@ -116,19 +112,8 @@ export default function Editor({
         </button>
       </header>
 
-      <div className="notes-editor-toggle">
-        <button
-          className={mobileView === 'write' ? 'is-active' : ''}
-          onClick={() => setMobileView('write')}
-        >
-          Write
-        </button>
-        <button
-          className={mobileView === 'preview' ? 'is-active' : ''}
-          onClick={() => setMobileView('preview')}
-        >
-          Preview
-        </button>
+      <div className="notes-editor-props">
+        <Properties body={draft.body} />
       </div>
 
       <div className="notes-editor-panes">
@@ -155,15 +140,6 @@ export default function Editor({
             />
           </Suspense>
         </LoadGuard>
-        <div className="notes-preview">
-          <Properties body={draft.body} />
-          {/* previewHtml is always the DOMPurify-sanitized output of renderMarkdown */}
-          <div
-            className="notes-preview-body"
-            onClick={onPreviewClick}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
-          />
-        </div>
       </div>
     </section>
   )

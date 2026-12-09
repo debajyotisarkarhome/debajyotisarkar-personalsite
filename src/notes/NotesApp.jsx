@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { api } from './api.js'
-import { renderMarkdown, toggleTask } from './markdown.js'
 import NoteList from './NoteList.jsx'
 import FolderTree from './FolderTree.jsx'
 import Editor from './Editor.jsx'
@@ -22,8 +21,7 @@ export default function NotesApp({ onLogout }) {
   const [results, setResults] = useState(null) // search results, or null when not searching
   const [active, setActive] = useState(null) // full note { id, name, folder, rel_path, body, backlinks }
   const [draft, setDraft] = useState({ title: '', body: '', folder: '' })
-  const [rev, setRev] = useState(0) // bumps when the title index changes
-  const [mobileView, setMobileView] = useState('write') // 'write' | 'preview' (narrow screens)
+  const [, setRev] = useState(0) // bump to re-render when the note/attachment index changes
   const [saving, setSaving] = useState(false)
   const [selectedFolder, setSelectedFolder] = useState('') // folder selected in the tree
   const [importing, setImporting] = useState(false) // import dialog open
@@ -121,7 +119,6 @@ export default function NotesApp({ onLogout }) {
       dirtyRef.current = false
       setActive(n)
       setDraft(d)
-      setMobileView('write')
     },
     [saveNow],
   )
@@ -193,60 +190,7 @@ export default function NotesApp({ onLogout }) {
     }
   }, [saveNow])
 
-  const onPreviewClick = useCallback(
-    async (e) => {
-      // Task-list checkbox: flip the matching source line and let the preview
-      // re-render from the (now-updated) markdown. preventDefault keeps the
-      // native toggle from fighting that re-render.
-      const box = e.target.closest('input.task-checkbox')
-      if (box) {
-        e.preventDefault()
-        const idx = Number(box.dataset.task)
-        if (Number.isInteger(idx)) onChange({ body: toggleTask(draftRef.current.body, idx) })
-        return
-      }
-      const a = e.target.closest('a')
-      if (!a) return
-      // Resolved links carry href="#note-<id>": never let the browser navigate/scroll.
-      const hrefId = (a.getAttribute('href') || '').startsWith('#note-')
-        ? a.getAttribute('href').slice('#note-'.length)
-        : null
-      if (hrefId) e.preventDefault()
-      if (a.dataset.tag !== undefined) {
-        e.preventDefault()
-        setQuery('')
-        setActiveTag(a.dataset.tag)
-        return
-      }
-      if (a.dataset.noteTitle !== undefined) {
-        e.preventDefault()
-        const existing = a.dataset.noteId || hrefId
-        if (existing) {
-          openNote(existing)
-        } else {
-          await saveNow()
-          const n = await api.createNote({ name: a.dataset.noteTitle, folder: active?.folder || '' })
-          await refreshAll()
-          openNote(n.id)
-        }
-      }
-    },
-    [openNote, saveNow, refreshAll, active, onChange],
-  )
-
   const isDrawing = !!active && isDrawingPath(active.rel_path)
-
-  const previewHtml = useMemo(
-    () => isDrawing ? '' : renderMarkdown(draft.body, {
-        noteIndex: indexRef.current,
-        attachmentIndex: attIndexRef.current,
-        fromPath: active ? active.rel_path : '',
-        attachmentUrl: api.attachmentUrl,
-        resolveNoteHref: noteHref,
-      }),
-    // rev changes when the tree/index changes, re-resolving links.
-    [draft.body, rev, noteHref, active, isDrawing],
-  )
 
   const selectTag = useCallback((tag) => {
     setQuery('')
@@ -389,13 +333,9 @@ export default function NotesApp({ onLogout }) {
               draft={draft}
               onChange={onChange}
               onBlur={saveNow}
-              previewHtml={previewHtml}
-              onPreviewClick={onPreviewClick}
               onDelete={deleteActive}
               onBack={onBack}
               saving={saving}
-              mobileView={mobileView}
-              setMobileView={setMobileView}
               noteIndex={indexRef.current}
               fromPath={active ? active.rel_path : ''}
               resolveNoteHref={noteHref}
