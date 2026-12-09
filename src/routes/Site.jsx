@@ -16,7 +16,9 @@ export default function Site() {
       <main className="stage">
         <Hero />
         <Capabilities />
-        <Architecture />
+        <div className="band">
+          <Architecture />
+        </div>
         <Work />
         <About />
         <Contact />

@@ -5,7 +5,7 @@ export function Footer() {
   return (
     <footer className="foot">
       <span className="foot-mark">{identity.wordmark}</span>
-      <span className="foot-note">Designed and built from scratch — no templates.</span>
+      <span className="foot-note">Designed and built from scratch. No templates.</span>
       <span className="foot-year">© {year}</span>
     </footer>
   )

@@ -4,3 +4,4 @@ dist
 *.local
 .code-review-graph
 .superpowers
+.hallmark/

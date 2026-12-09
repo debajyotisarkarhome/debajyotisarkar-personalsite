@@ -7,7 +7,7 @@
 export const identity = {
   name: 'Debajyoti Sarkar',
   wordmark: 'DS',
-  role: 'Systems Integration · Software Architecture',
+  role: 'Systems integration & software architecture',
   location: 'Kolkata, IN',
   // Shown in the command-bar status chip. Flip to false if you aren't taking work.
   available: true,
@@ -24,22 +24,22 @@ export const nav = [
 ]
 
 export const hero = {
-  kicker: 'Industrial connectivity · Integration · Architecture',
+  kicker: 'Industrial connectivity, integration, architecture',
   headline: 'I make machines talk to software.',
-  sub: "I'm the person you call once the machines are sorted and now they have to connect, cooperate, and make sense. I wire the floor to the stack — and design the software architecture that keeps it standing as it grows.",
+  sub: "I'm the person you call once the machines are sorted and now they have to connect, cooperate, and make sense. I wire the floor to the stack, and design the software architecture that keeps it standing as it grows.",
   primary: { label: 'See how I work', to: 'architecture' },
   secondary: { label: 'Start a conversation', to: 'contact' },
 }
 
-// The hero connection graph. Left = machines (physical/OT, amber),
-// center = your edge, right = software (digital/IT, cyan).
+// The hero signal path. Left/top = machines (physical/OT, cool instruments),
+// middle = your edge, right/bottom = software (digital/IT) and the people it serves.
 export const graph = {
   machines: [
     { id: 'plc', label: 'PLC', protocol: 'Modbus' },
     { id: 'sensor', label: 'Sensor', protocol: 'OPC UA' },
     { id: 'drive', label: 'Drive', protocol: 'EtherNet/IP' },
   ],
-  bridge: { id: 'edge', label: 'EDGE' },
+  bridge: { id: 'edge', label: 'Edge gateway', protocol: 'normalize, buffer' },
   software: [
     { id: 'api', label: 'Services', protocol: 'MQTT' },
     { id: 'db', label: 'Historian', protocol: 'SQL' },
@@ -51,13 +51,13 @@ export const capabilities = [
   {
     id: 'connectivity',
     title: 'Industrial connectivity',
-    body: 'Getting machines onto the network — PLCs, drives, meters, legacy controllers — and keeping the link stable when the floor is anything but.',
+    body: 'Getting machines onto the network (PLCs, drives, meters, legacy controllers), and keeping the link stable when the floor is anything but.',
     tags: ['Modbus TCP/RTU', 'OPC UA', 'EtherNet/IP', 'MQTT', 'Serial'],
   },
   {
     id: 'integration',
     title: 'Systems integration',
-    body: "Making separate systems behave like one. Edge gateways, brokers, protocol translation — the glue that nobody sees until it's missing.",
+    body: "Making separate systems behave like one. Edge gateways, brokers, protocol translation: the glue that nobody sees until it's missing.",
     tags: ['Edge gateways', 'Message brokers', 'Protocol bridging', 'APIs'],
   },
   {
@@ -69,7 +69,7 @@ export const capabilities = [
   {
     id: 'data',
     title: 'Data & dashboards',
-    body: 'Turning raw tags into something a human can act on — historians, pipelines, real-time views, alerts that mean something.',
+    body: 'Turning raw tags into something a human can act on: historians, pipelines, real-time views, alerts that mean something.',
     tags: ['Time-series', 'Pipelines', 'Dashboards', 'Alerting'],
   },
 ]
@@ -80,7 +80,7 @@ export const layers = [
     id: 'field',
     name: 'Field devices',
     side: 'ot',
-    note: 'Where reality happens — PLCs, sensors, drives, meters. Every one speaks its own dialect.',
+    note: 'Where reality happens: PLCs, sensors, drives, meters. Every one speaks its own dialect.',
     tags: ['PLCs', 'Sensors', 'Drives', 'Meters'],
   },
   {
@@ -94,14 +94,14 @@ export const layers = [
     id: 'transport',
     name: 'Transport',
     side: 'bridge',
-    note: 'The handshake between two worlds. Lightweight, ordered, secure — so nothing is lost on the way up.',
+    note: 'The handshake between two worlds. Lightweight, ordered, secure, so nothing is lost on the way up.',
     tags: ['MQTT', 'OPC UA', 'TLS', 'Queues'],
   },
   {
     id: 'core',
     name: 'Software core',
     side: 'it',
-    note: 'The brain. Services, data store, business logic — the architecture that turns streams into state.',
+    note: 'The brain. Services, data store, business logic: the architecture that turns streams into state.',
     tags: ['Services', 'Time-series store', 'Event bus', 'APIs'],
   },
   {
@@ -119,7 +119,7 @@ export const work = [
     title: 'Blackspektro',
     kind: 'Software architecture',
     year: '2024—',
-    note: '[One line on what you connect here — the machines, the stack, and the part you own.]',
+    note: '[One line on what you connect here: the machines, the stack, and the part you own.]',
     href: '#',
   },
   {
@@ -141,11 +141,11 @@ export const work = [
 export const about = {
   heading: 'The connection guy',
   paragraphs: [
-    "Call it integration, call it architecture, call it wizardry — the job is the same: take things that were never meant to work together and make them inseparable.",
+    'Call it integration, call it architecture, call it wizardry. The job is the same: take things that were never meant to work together and make them inseparable.',
     "I live in the seam between hardware and software. I'm happiest with a protocol spec in one tab and a half-built service in the other, hunting the one missing handshake between a thirty-year-old controller and a system that didn't exist last year.",
-    'A tech enthusiast by default. New protocol, new broker, new language — I want to know how it breaks before I trust it with a plant floor.',
+    'A tech enthusiast by default. New protocol, new broker, new language: I want to know how it breaks before I trust it with a plant floor.',
   ],
-  // The toolbox marquee. Anything you actually use — reorder or edit freely.
+  // The toolbox. Anything you actually use — reorder or edit freely.
   toolbox: [
     'OPC UA', 'Modbus', 'MQTT', 'EtherNet/IP', 'Node.js', 'Python',
     'TypeScript', 'React', 'PostgreSQL', 'TimescaleDB', 'Redis', 'Docker',

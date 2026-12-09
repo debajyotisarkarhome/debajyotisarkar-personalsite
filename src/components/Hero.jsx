@@ -1,5 +1,5 @@
 import { hero } from '../data/content.js'
-import { ConnectionGraph } from './ConnectionGraph.jsx'
+import { SignalPath } from './SignalPath.jsx'
 
 export function Hero() {
   const go = (e, to) => {
@@ -11,16 +11,9 @@ export function Hero() {
   return (
     <section className="hero" id="top">
       <div className="hero-copy">
-        <p className="kicker reveal-line" style={{ '--d': '0.05s' }}>
-          {hero.kicker}
-        </p>
-        <h1 className="hero-head reveal-line" style={{ '--d': '0.15s' }}>
-          {hero.headline}
-        </h1>
-        <p className="hero-sub reveal-line" style={{ '--d': '0.3s' }}>
-          {hero.sub}
-        </p>
-        <div className="hero-actions reveal-line" style={{ '--d': '0.45s' }}>
+        <h1 className="hero-head">{hero.headline}</h1>
+        <p className="hero-sub">{hero.sub}</p>
+        <div className="hero-actions">
           <a className="btn btn-primary" href={`#${hero.primary.to}`} onClick={(e) => go(e, hero.primary.to)}>
             {hero.primary.label}
           </a>
@@ -30,8 +23,8 @@ export function Hero() {
         </div>
       </div>
 
-      <div className="hero-visual reveal-line" style={{ '--d': '0.5s' }}>
-        <ConnectionGraph />
+      <div className="hero-visual">
+        <SignalPath />
       </div>
     </section>
   )
