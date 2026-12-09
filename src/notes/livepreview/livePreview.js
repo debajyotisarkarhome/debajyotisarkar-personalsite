@@ -1,5 +1,5 @@
 import { ViewPlugin, Decoration, WidgetType, EditorView } from '@codemirror/view'
-import { StateField } from '@codemirror/state'
+import { StateField, StateEffect } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import { rangesIntersect, parsePipeTable } from './engine.js'
 import { taskIndexAt } from './tasks.js'
@@ -125,14 +125,19 @@ class CheckboxWidget extends WidgetType {
   eq(other) {
     return other.checked === this.checked && other.index === this.index
   }
-  toDOM() {
+  toDOM(view) {
     const el = document.createElement('input')
     el.type = 'checkbox'
     el.className = 'cm-task-checkbox'
     el.checked = this.checked
     // Don't let the click move the caret into the line (which would reveal it).
     el.addEventListener('mousedown', (e) => e.preventDefault())
-    el.addEventListener('change', () => this.opts.onToggleTask?.(this.index))
+    // Toggle against the LIVE CM doc at click time — the same instant the index
+    // was computed from — so a fast type-then-click can't toggle/write a stale
+    // body (which would revert a just-typed character).
+    el.addEventListener('change', () =>
+      this.opts.onToggleTask?.(this.index, view.state.doc.toString()),
+    )
     return el
   }
   ignoreEvent() {
@@ -537,7 +542,7 @@ const TAG_RE = /(^|\s)#([A-Za-z0-9_/-]+)/gm
 // code, raw HTML, or an actual link's text/url (prevents overlap with links).
 function inNoScan(state, pos) {
   for (let node = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
-    if (/Code|HTML|Comment|URL|Link|Autolink|Table/.test(node.name)) return true
+    if (/Code|HTML|Comment|URL|Link|Autolink|Table|Image/.test(node.name)) return true
   }
   return false
 }
@@ -553,6 +558,10 @@ function splitWikilink(inner) {
 
 // Scan the visible source for `[[wikilinks]]` and `#tags` and add their widgets.
 function scanInline(view, state, decos, opts) {
+  // Leading YAML frontmatter stays dimmed raw text: a `#tag`/`[[link]]` inside
+  // the `---`…`---` block must not become an interactive widget (the tree-walk
+  // handlers already honour this via fmEnd).
+  const fmEnd = frontmatterEnd(state)
   for (const range of view.visibleRanges) {
     const text = state.doc.sliceString(range.from, range.to)
 
@@ -560,6 +569,7 @@ function scanInline(view, state, decos, opts) {
     for (let m; (m = WIKILINK_RE.exec(text)); ) {
       const from = range.from + m.index
       const to = from + m[0].length
+      if (from < fmEnd) continue
       if (inNoScan(state, from)) continue
       const line = state.doc.lineAt(from)
       if (rangesIntersect(state.selection.ranges, line.from, line.to)) continue
@@ -574,6 +584,7 @@ function scanInline(view, state, decos, opts) {
     for (let m; (m = TAG_RE.exec(text)); ) {
       const from = range.from + m.index + m[1].length // skip the leading-whitespace capture
       const to = from + 1 + m[2].length
+      if (from < fmEnd) continue
       if (inNoScan(state, from)) continue
       const line = state.doc.lineAt(from)
       if (rangesIntersect(state.selection.ranges, line.from, line.to)) continue
@@ -777,6 +788,11 @@ function buildDecorations(view, opts) {
 // (data) the same way. The callbacks and data are read through getters on the
 // object MarkdownEditor passes, so the once-built editor always sees the current
 // note's values.
+// Dispatched (with no doc/selection change) to force a decoration rebuild when
+// the note/attachment index changes outside CodeMirror — e.g. after NotesApp's
+// refreshAll — so a just-resolvable `[[Link]]` stops showing stale styling.
+export const rebuildPreview = StateEffect.define()
+
 export function livePreview(opts = {}) {
   const plugin = ViewPlugin.fromClass(
     class {
@@ -785,7 +801,12 @@ export function livePreview(opts = {}) {
       }
 
       update(update) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        if (
+          update.docChanged ||
+          update.selectionSet ||
+          update.viewportChanged ||
+          update.transactions.some((tr) => tr.effects.some((e) => e.is(rebuildPreview)))
+        ) {
           this.decorations = buildDecorations(update.view, opts)
         }
       }

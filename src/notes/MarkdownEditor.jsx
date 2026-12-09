@@ -4,7 +4,7 @@ import { EditorView, placeholder as placeholderExt, keymap } from '@codemirror/v
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { GFM } from '@lezer/markdown'
-import { livePreview } from './livepreview/livePreview.js'
+import { livePreview, rebuildPreview } from './livepreview/livePreview.js'
 
 // Marks doc replacements that came from the `value` prop (not the user).
 const external = Annotation.define()
@@ -73,7 +73,7 @@ export default function MarkdownEditor({
     },
     attachmentUrl: (rel) => cbRef.current.attachmentUrl?.(rel),
     resolveNoteHref: (id, target) => cbRef.current.resolveNoteHref?.(id, target),
-    onToggleTask: (i) => cbRef.current.onToggleTask?.(i),
+    onToggleTask: (i, body) => cbRef.current.onToggleTask?.(i, body),
     onOpenNote: (id) => cbRef.current.onOpenNote?.(id),
     onCreateNote: (title) => cbRef.current.onCreateNote?.(title),
     onTag: (t) => cbRef.current.onTag?.(t),
@@ -130,6 +130,18 @@ export default function MarkdownEditor({
       })
     }
   }, [value])
+
+  // The note/attachment index changes via a React re-render (NotesApp's
+  // refreshAll/setRev), which fires NO CodeMirror transaction — so decorations
+  // built against the old index would keep stale wikilink styling (and a click
+  // could create a duplicate of a now-existing note) until the next keystroke or
+  // cursor move. Keyed on the index IDENTITIES, dispatch a benign rebuild-only
+  // effect: it changes neither the doc (no onChange/save) nor the selection.
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    view.dispatch({ effects: rebuildPreview.of(null) })
+  }, [noteIndex, attachmentIndex])
 
   return <div className="notes-md-editor" ref={hostRef} />
 }

@@ -129,7 +129,7 @@ export default function Editor({
               value={draft.body}
               onChange={(body) => onChange({ body })}
               onBlur={onBlur}
-              onToggleTask={(i) => onChange({ body: toggleTask(draft.body, i) })}
+              onToggleTask={(i, body) => onChange({ body: toggleTask(body, i) })}
               noteIndex={noteIndex}
               fromPath={fromPath}
               resolveNoteHref={resolveNoteHref}
