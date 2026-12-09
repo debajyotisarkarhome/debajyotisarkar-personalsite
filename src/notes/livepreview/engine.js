@@ -59,3 +59,83 @@ export function parsePipeTable(source) {
   const rows = lines.slice(2).map(splitTableRow)
   return { header, aligns, rows }
 }
+
+// Split a wikilink inner (`Target` or `Target|display`) into its parts. By the
+// time a table cell reaches the tokenizer, parsePipeTable has already turned any
+// `\|` into a literal `|`, so the first unescaped pipe is always the alias
+// separator (matching markdown.js's table-cell wikilink behaviour).
+function splitWikilinkInner(inner) {
+  const pipe = inner.indexOf('|')
+  if (pipe < 0) return { target: inner.trim(), display: '' }
+  return { target: inner.slice(0, pipe).trim(), display: inner.slice(pipe + 1).trim() }
+}
+
+// Tokenize a single table cell's text into an ordered, FLAT (non-nested) list of
+// inline tokens for DOM rendering. This is a deliberately small GFM subset — not
+// CommonMark — matching what a table cell realistically holds:
+//   { type:'text',  text }
+//   { type:'strong', text }   **x** or __x__
+//   { type:'em',     text }   *x*  or _x_
+//   { type:'strike', text }   ~~x~~
+//   { type:'code',   text }   `x` (contents are literal — no nested parsing)
+//   { type:'link',     text, url }        [text](url)  (url is scheme-agnostic;
+//                                         safeUrl gates it later, at DOM build)
+//   { type:'wikilink', target, display }  [[target]] / [[target|display]]
+//   { type:'tag',      tag }              #tag
+//
+// Precedence, tried left-to-right at each position (first match wins):
+//   code > wikilink > link > strong(**,__) > em(*,_) > strike(~~) > tag > text.
+// Rationale: inline code dominates so its contents never re-parse; `[[` is tried
+// before `[` so a wikilink is never mis-read as a `[text](url)` link; the
+// two-character emphasis delimiters are tried before the one-character ones.
+// Emphasis contents are NOT recursed into (flat by design — a cell rarely nests),
+// so `**[[a]]**` yields a strong token whose text is the literal `[[a]]`.
+export function tokenizeInline(text) {
+  const s = String(text ?? '')
+  const tokens = []
+  let buf = ''
+  const flush = () => {
+    if (buf) {
+      tokens.push({ type: 'text', text: buf })
+      buf = ''
+    }
+  }
+  let i = 0
+  while (i < s.length) {
+    const rest = s.slice(i)
+    let m
+    if ((m = /^`([^`]+)`/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'code', text: m[1] })
+    } else if ((m = /^\[\[([^\]\n]+)\]\]/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'wikilink', ...splitWikilinkInner(m[1]) })
+    } else if ((m = /^\[([^\]]*)\]\(([^)]*)\)/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'link', text: m[1], url: m[2] })
+    } else if ((m = /^\*\*([\s\S]+?)\*\*/.exec(rest)) || (m = /^__([\s\S]+?)__/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'strong', text: m[1] })
+    } else if ((m = /^\*([\s\S]+?)\*/.exec(rest)) || (m = /^_([\s\S]+?)_/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'em', text: m[1] })
+    } else if ((m = /^~~([\s\S]+?)~~/.exec(rest))) {
+      flush()
+      tokens.push({ type: 'strike', text: m[1] })
+    } else if (
+      s[i] === '#' &&
+      (i === 0 || /\s/.test(s[i - 1])) &&
+      (m = /^#([A-Za-z0-9_/-]+)/.exec(rest))
+    ) {
+      flush()
+      tokens.push({ type: 'tag', tag: m[1] })
+    } else {
+      buf += s[i]
+      i += 1
+      continue
+    }
+    i += m[0].length
+  }
+  flush()
+  return tokens
+}

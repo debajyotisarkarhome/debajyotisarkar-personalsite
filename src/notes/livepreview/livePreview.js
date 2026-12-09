@@ -1,7 +1,7 @@
 import { ViewPlugin, Decoration, WidgetType, EditorView } from '@codemirror/view'
 import { StateField, StateEffect } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { rangesIntersect, parsePipeTable } from './engine.js'
+import { rangesIntersect, parsePipeTable, tokenizeInline } from './engine.js'
 import { taskIndexAt } from './tasks.js'
 import { resolveLink } from '../resolve.js'
 import {
@@ -341,16 +341,167 @@ class AttachmentWidget extends WidgetType {
   }
 }
 
+// A styled inline mark span (cm-strong / cm-em / cm-strike / cm-code), built the
+// same way the body's Decoration.mark produces (a span carrying the class).
+function markSpan(cls, text) {
+  const el = document.createElement('span')
+  el.className = cls
+  el.textContent = text
+  return el
+}
+
+// Build the DOM for a standard `[text](url)` cell link, mirroring the body's
+// LinkWidget.toDOM. An absolute URL goes through safeUrl: safe -> a navigable
+// `<a class="cm-link" target=_blank rel=noopener>`; UNSAFE (e.g. javascript:) ->
+// an inert `<span class="cm-link cm-link-inert">` with NO href, so it can never
+// navigate. A relative target resolves to a note (cm-wikilink, onOpenNote) or
+// styles as unresolved — the same as a bare link in the body.
+function buildCellLink(tok, opts) {
+  const url = tok.url
+  const label = tok.text || url
+  if (isAbsoluteUrl(url)) {
+    const safe = safeUrl(url)
+    if (!safe) return markSpan('cm-link cm-link-inert', label)
+    const a = document.createElement('a')
+    a.className = 'cm-link'
+    a.textContent = label
+    a.setAttribute('href', safe)
+    a.setAttribute('target', '_blank')
+    a.setAttribute('rel', 'noopener')
+    return a
+  }
+  const a = document.createElement('a')
+  a.textContent = label
+  const { noteIndex, fromPath } = opts
+  const id = noteIndex ? resolveLink(url, fromPath, noteIndex) : null
+  if (id != null) {
+    a.className = 'cm-link cm-wikilink'
+    const href = opts.resolveNoteHref?.(id, url)
+    if (href) a.setAttribute('href', href)
+    a.addEventListener('mousedown', (e) => e.preventDefault())
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      opts.onOpenNote?.(id)
+    })
+  } else {
+    a.className = 'cm-link cm-wikilink cm-wikilink-unresolved'
+  }
+  return a
+}
+
+// Build the DOM for a `[[target]]` / `[[target|display]]` cell wikilink,
+// mirroring the body's WikilinkWidget.toDOM (resolve/create click semantics).
+function buildCellWikilink(tok, opts) {
+  const a = document.createElement('a')
+  const display = tok.display || cleanPath(tok.target).replace(/\.md$/i, '') || tok.target
+  a.textContent = display
+  const { noteIndex, fromPath } = opts
+  const id = noteIndex ? resolveLink(tok.target, fromPath, noteIndex) : null
+  if (id != null) {
+    a.className = 'cm-wikilink'
+    a.addEventListener('mousedown', (e) => e.preventDefault())
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      opts.onOpenNote?.(id)
+    })
+  } else {
+    a.className = 'cm-wikilink cm-wikilink-unresolved'
+    a.addEventListener('mousedown', (e) => e.preventDefault())
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      const title = cleanPath(tok.target).replace(/\.md$/i, '')
+      if (title) opts.onCreateNote?.(title)
+    })
+  }
+  return a
+}
+
+// Build the DOM for a `#tag` cell token, mirroring the body's TagWidget.toDOM.
+function buildCellTag(tok, opts) {
+  const a = document.createElement('a')
+  a.className = 'cm-tag'
+  a.textContent = '#' + tok.tag
+  a.addEventListener('mousedown', (e) => e.preventDefault())
+  a.addEventListener('click', (e) => {
+    e.preventDefault()
+    opts.onTag?.(tok.tag)
+  })
+  return a
+}
+
+// Render a cell's inline-markdown subset into `parent` from tokenizeInline. EVERY
+// node is made with createElement/textContent/setAttribute — NEVER innerHTML — so
+// untrusted cell text can never become live markup. Emphasis/code reuse the body's
+// cm-* mark classes; links/wikilinks/tags mirror the body widgets exactly (safeUrl
+// gating, resolveLink, onOpenNote/onCreateNote/onTag), so a construct behaves and
+// looks identical in a cell and in the editor body.
+function renderInlineInto(parent, text, opts) {
+  for (const tok of tokenizeInline(text)) {
+    switch (tok.type) {
+      case 'strong':
+      case 'em':
+      case 'strike':
+      case 'code':
+        parent.appendChild(
+          markSpan(
+            { strong: 'cm-strong', em: 'cm-em', strike: 'cm-strike', code: 'cm-code' }[tok.type],
+            tok.text,
+          ),
+        )
+        break
+      case 'link':
+        parent.appendChild(buildCellLink(tok, opts))
+        break
+      case 'wikilink':
+        parent.appendChild(buildCellWikilink(tok, opts))
+        break
+      case 'tag':
+        parent.appendChild(buildCellTag(tok, opts))
+        break
+      default:
+        parent.appendChild(document.createTextNode(tok.text))
+    }
+  }
+}
+
+// A compact signature of which of the table's note-resolving targets (wikilink
+// targets + relative standard-link URLs) currently resolve against the live note
+// index. Computed at construction from opts.noteIndex/fromPath and compared in
+// `eq`: when the index changes (and rebuildPreview fires a field recompute) the
+// signature differs, so CodeMirror rebuilds the cell DOM instead of keeping stale
+// "unresolved" styling. Tables are rare and small, so this stays cheap.
+function tableResolutionSig(source, opts) {
+  const { noteIndex, fromPath } = opts
+  const { header, rows } = parsePipeTable(source)
+  const parts = []
+  for (const cell of [...header, ...rows.flat()]) {
+    for (const tok of tokenizeInline(cell)) {
+      let target = null
+      if (tok.type === 'wikilink') target = tok.target
+      else if (tok.type === 'link' && !isAbsoluteUrl(tok.url)) target = tok.url
+      if (target == null) continue
+      const id = noteIndex ? resolveLink(target, fromPath, noteIndex) : null
+      parts.push(target + '->' + (id != null))
+    }
+  }
+  return parts.join('|')
+}
+
 // Rendered GFM pipe table, off-cursor. Built entirely with createElement /
-// textContent (no innerHTML) from the raw table source, so cell text can never
-// become live markup. `eq` keys on the source so unchanged tables keep their DOM.
+// textContent / setAttribute (no innerHTML): a cell's inline markdown subset is
+// tokenized (tokenizeInline) and rendered node-by-node, so cell text can never
+// become live markup even though it now renders bold/links/wikilinks/tags. `eq`
+// keys on the source AND a resolution signature, so an unchanged table keeps its
+// DOM but a note-index change (see rebuildPreview) refreshes cell wikilinks.
 class TableWidget extends WidgetType {
-  constructor(source) {
+  constructor(source, opts) {
     super()
     this.source = source
+    this.opts = opts
+    this.sig = tableResolutionSig(source, opts)
   }
   eq(other) {
-    return other.source === this.source
+    return other.source === this.source && other.sig === this.sig
   }
   toDOM() {
     const { header, aligns, rows } = parsePipeTable(this.source)
@@ -364,7 +515,7 @@ class TableWidget extends WidgetType {
       const tr = thead.insertRow()
       header.forEach((text, i) => {
         const th = document.createElement('th')
-        th.textContent = text
+        renderInlineInto(th, text, this.opts)
         setAlign(th, i)
         tr.appendChild(th)
       })
@@ -374,7 +525,7 @@ class TableWidget extends WidgetType {
       const tr = tbody.insertRow()
       row.forEach((text, i) => {
         const td = tr.insertCell()
-        td.textContent = text
+        renderInlineInto(td, text, this.opts)
         setAlign(td, i)
       })
     }
@@ -693,13 +844,16 @@ function decorateImage(nodeRef, state, decos, opts) {
 // A block replace decoration may NOT be emitted from a ViewPlugin, so tables
 // are collected in a dedicated StateField (tableField) rather than in the main
 // view-plugin walk.
-function decorateTable(nodeRef, state, decos) {
+function decorateTable(nodeRef, state, decos, opts) {
   const first = state.doc.lineAt(nodeRef.from)
   const last = state.doc.lineAt(nodeRef.to)
   if (rangesIntersect(state.selection.ranges, first.from, last.to)) return
   const source = state.doc.sliceString(first.from, last.to)
   decos.push(
-    Decoration.replace({ widget: new TableWidget(source), block: true }).range(first.from, last.to),
+    Decoration.replace({ widget: new TableWidget(source, opts), block: true }).range(
+      first.from,
+      last.to,
+    ),
   )
 }
 
@@ -707,12 +861,12 @@ function decorateTable(nodeRef, state, decos) {
 // viewport). Tables are rare, and the top-level-only scan (never descending
 // into a block's children) keeps this to one pass over the document's top-level
 // nodes per doc/selection change.
-function buildTableDecos(state) {
+function buildTableDecos(state, opts) {
   const decos = []
   syntaxTree(state).iterate({
     enter: (nodeRef) => {
       if (nodeRef.name === 'Document') return undefined // descend to its children
-      if (nodeRef.name === 'Table') decorateTable(nodeRef, state, decos)
+      if (nodeRef.name === 'Table') decorateTable(nodeRef, state, decos, opts)
       return false // don't descend into a block's children
     },
   })
@@ -723,11 +877,16 @@ function buildTableDecos(state) {
 // which the view plugin cannot provide. Recomputed on every doc or selection
 // change (so the reveal-on-cursor rule applies), the same triggers the plugin
 // uses minus the viewport (irrelevant to a whole-document table scan).
-function tableField() {
+function tableField(opts) {
   return StateField.define({
-    create: (state) => buildTableDecos(state),
+    create: (state) => buildTableDecos(state, opts),
     update(value, tr) {
-      if (tr.docChanged || tr.selection) return buildTableDecos(tr.state)
+      // Recompute on doc/selection change (reveal-on-cursor) AND on rebuildPreview
+      // (an out-of-CM note-index change), so a cell `[[Link]]` that becomes
+      // resolvable refreshes — parity with the view plugin's F1 fix.
+      if (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(rebuildPreview))) {
+        return buildTableDecos(tr.state, opts)
+      }
       return value
     },
     provide: (f) => EditorView.decorations.from(f),
@@ -816,5 +975,5 @@ export function livePreview(opts = {}) {
   // The plugin handles inline/line decorations; the field handles block table
   // widgets (which a plugin may not emit). Order is irrelevant — CodeMirror
   // merges all decoration sources.
-  return [plugin, tableField()]
+  return [plugin, tableField(opts)]
 }
