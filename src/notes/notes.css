@@ -581,6 +581,13 @@
   border-radius: 6px;
   padding-right: 0.25rem;
 }
+@media (hover: none) {
+  .ft-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
 .ft-row:hover,
 .ft-row:focus-within {
   background: var(--n-panel-2);
@@ -1082,6 +1089,8 @@
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   color: var(--n-text);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
   .notes-ctxmenu {

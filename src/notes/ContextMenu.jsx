@@ -11,15 +11,22 @@ export default function ContextMenu({ anchor, items, onClose }) {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const { width, height } = el.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    const width = rect.width
     const vw = document.documentElement.clientWidth
     const vh = document.documentElement.clientHeight
+    const avail = vh - 2 * MARGIN
+    const height = Math.min(rect.height, avail)
     let left = anchor.x
     let top = anchor.y
     if (left + width > vw - MARGIN) left = vw - width - MARGIN
     if (top + height > vh - MARGIN) top = anchor.y - height
     if (top + height > vh - MARGIN) top = vh - height - MARGIN
-    setPos({ left: Math.max(MARGIN, left), top: Math.max(MARGIN, top) })
+    setPos({
+      left: Math.max(MARGIN, left),
+      top: Math.max(MARGIN, top),
+      maxHeight: avail,
+    })
   }, [anchor.x, anchor.y, items.length])
 
   const enabledButtons = () =>
@@ -75,7 +82,7 @@ export default function ContextMenu({ anchor, items, onClose }) {
       ref={ref}
       className="notes-ctxmenu"
       role="menu"
-      style={{ position: 'fixed', left: pos.left, top: pos.top }}
+      style={{ position: 'fixed', left: pos.left, top: pos.top, maxHeight: pos.maxHeight }}
       onKeyDown={onMenuKeyDown}
       onContextMenu={(e) => e.preventDefault()}
     >

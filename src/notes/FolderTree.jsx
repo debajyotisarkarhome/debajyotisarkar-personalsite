@@ -99,7 +99,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   const menuRef = useRef(null)
   const nextMenuRef = useRef(null) // menu to swap to when the current one closes (Move to…)
   const pressRef = useRef(null) // pending touch long-press: { timer, x, y }
-  const suppressClickRef = useRef(false) // swallow the click that follows a long-press
+  const suppressClickUntil = useRef(0) // swallow clicks until this timestamp (touch menu open)
   const [confirmFolder, setConfirmFolder] = useState(null) // folder node awaiting delete confirm
   const [armedNote, setArmedNote] = useState(null) // note id armed for delete
   const [dropTarget, setDropTarget] = useState(null)
@@ -163,6 +163,12 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
     if (renaming === node) return // leave the native menu on the rename input
     e.preventDefault()
     cancelPress()
+    const pt = e.nativeEvent?.pointerType
+    const touchLike =
+      pt === 'touch' ||
+      pt === 'pen' ||
+      (!pt && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches)
+    if (touchLike) suppressClickUntil.current = Date.now() + 600
     openNodeMenu(node, e.clientX, e.clientY, rowFocusTarget(e.currentTarget))
   }
   const onRowPointerDown = (e, node) => {
@@ -176,7 +182,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
       y,
       timer: setTimeout(() => {
         pressRef.current = null
-        suppressClickRef.current = true
+        suppressClickUntil.current = Date.now() + 600
         openNodeMenu(node, x, y, rowFocusTarget(row))
       }, LONG_PRESS_MS),
     }
@@ -186,8 +192,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP) cancelPress()
   }
   const onRowClickCapture = (e) => {
-    if (suppressClickRef.current) {
-      suppressClickRef.current = false
+    if (Date.now() < suppressClickUntil.current) {
       e.preventDefault()
       e.stopPropagation()
     }
@@ -315,7 +320,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   // ----- drag & drop -----
   const onDragStart = (e, node) => {
     cancelPress()
-    suppressClickRef.current = false
+    suppressClickUntil.current = 0
     e.dataTransfer.setData(DND, JSON.stringify(node.type === 'note' ? { type: 'note', id: node.id } : { type: 'folder', path: node.path }))
     e.dataTransfer.effectAllowed = 'move'
   }
