@@ -9,6 +9,7 @@ import ImportDialog from './ImportDialog.jsx'
 import ExportMenu from './ExportMenu.jsx'
 import { buildNoteIndex, buildAttachmentIndex } from './resolve.js'
 import { isDrawingPath } from './drawing.js'
+import { duplicateName } from './duplicate.js'
 
 const AUTOSAVE_MS = 800
 
@@ -88,6 +89,7 @@ export default function NotesApp({ onLogout }) {
         name: updated.name,
         folder: updated.folder,
         rel_path: updated.rel_path,
+        created_at: updated.created_at,
         updated_at: updated.updated_at,
       }
       indexRef.current = buildNoteIndex([
@@ -276,6 +278,20 @@ export default function NotesApp({ onLogout }) {
           const n = await api.getNote(id)
           await api.updateNote(id, { name: n.name, body: n.body, folder })
         }),
+      duplicateNote: async (node, siblingNames = []) => {
+        const copy = await mutate(async () => {
+          const src = await api.getNote(node.id)
+          const name = duplicateName(src.name, siblingNames)
+          const n = await api.createNote({
+            name,
+            folder: src.folder,
+            ...(isDrawingPath(node.rel_path) ? { kind: 'drawing' } : {}),
+          })
+          await api.updateNote(n.id, { name: n.name ?? name, body: src.body, folder: src.folder })
+          return n
+        })
+        openNote(copy.id)
+      },
       deleteNote: (id) =>
         mutate(async () => {
           if (activeIdRef.current === id) clearActive()

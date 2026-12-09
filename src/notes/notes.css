@@ -475,8 +475,7 @@
   /* 16px inputs stop iOS Safari from zooming in on focus. */
   .notes-search,
   .notes-md-editor .cm-editor .cm-scroller,
-  .ft-input,
-  .ft-move-select {
+  .ft-input {
     font-size: 16px;
   }
   /* Roomier tap targets on touch. */
@@ -486,6 +485,9 @@
   .ft-act {
     padding: 0.32rem 0.55rem;
     font-size: 0.74rem;
+  }
+  .ft-more {
+    padding: 0.4rem;
   }
   .ft-tb,
   .notes-foot-tools .notes-btn,
@@ -601,8 +603,9 @@
 }
 .ft-label:focus-visible,
 .ft-act:focus-visible,
-.ft-input:focus-visible,
-.ft-move-select:focus-visible {
+.ft-more:focus-visible,
+.ft-tb:focus-visible,
+.ft-input:focus-visible {
   outline: 2px solid var(--n-cyan);
   outline-offset: 1px;
 }
@@ -621,6 +624,9 @@
   white-space: nowrap;
 }
 .ft-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 0.9rem;
   text-align: center;
   color: var(--n-amber);
@@ -628,6 +634,50 @@
 }
 .ft-note .ft-glyph {
   color: var(--n-muted);
+}
+.ft-glyph svg,
+.ft-tb svg,
+.ft-more svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.ft-glyph-folder {
+  margin-left: -0.1rem;
+}
+.ft-tb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ft-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--n-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.2rem;
+  cursor: pointer;
+}
+.ft-more:hover:not(:disabled) {
+  color: var(--n-text);
+  border-color: var(--n-line-2);
+}
+.ft-more:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* check mark / spacer inside sort + move menus */
+.ft-check {
+  color: var(--n-cyan);
+}
+.ft-check-blank {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 .notes-sidebar-actions {
   display: inline-flex;
@@ -676,8 +726,7 @@
 .ft-inline {
   padding: 0.2rem 0.2rem 0.2rem 0.35rem;
 }
-.ft-input,
-.ft-move-select {
+.ft-input {
   width: 100%;
   background: var(--n-bg);
   border: 1px solid var(--n-cyan);

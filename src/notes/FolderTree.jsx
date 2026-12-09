@@ -1,13 +1,53 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import { buildTree } from './tree.js'
 import { isDrawingPath } from './drawing.js'
+import { SORT_OPTIONS } from './sort.js'
+import ContextMenu from './ContextMenu.jsx'
+import {
+  IconFilePlus,
+  IconPen,
+  IconFolderPlus,
+  IconFolder,
+  IconFolderOpen,
+  IconFile,
+  IconMore,
+  IconSort,
+  IconRename,
+  IconMove,
+  IconCopy,
+  IconTrash,
+  IconChevronRight,
+  IconChevronDown,
+} from './icons.jsx'
 
 // Collapsible vault tree. All mutations go through the `actions` prop
 // (implemented in NotesApp, which wraps the api + refresh + active-note sync):
 //   createNote(folder, name)   createFolder(path)
 //   renameNote(id, name)       renameFolder(from, to)
 //   moveNote(id, folder)       deleteNote(id)       deleteFolder(path)
+//   duplicateNote(node, siblingNames)
 const DND = 'application/x-notes-node'
+const SORT_STORAGE_KEY = 'notes.sortKey'
+const LONG_PRESS_MS = 500
+const LONG_PRESS_SLOP = 8 // px of pointer travel that cancels a long-press
+
+function loadSortKey() {
+  try {
+    const v = localStorage.getItem(SORT_STORAGE_KEY)
+    if (v && SORT_OPTIONS.some((o) => o.key === v)) return v
+  } catch {
+    /* storage unavailable */
+  }
+  return 'name-asc'
+}
+
+const IconCheck = (props) => (
+  <svg viewBox="0 0 24 24" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
+)
+const IconBlank = () => <span className="ft-check-blank" aria-hidden="true" />
+const checkIcon = (on) => (on ? () => <IconCheck className="ft-check" /> : IconBlank)
 
 const join = (parent, name) => (parent ? `${parent}/${name}` : name)
 const parentOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
@@ -49,12 +89,17 @@ function findFolder(nodes, path) {
 }
 
 export default function FolderTree({ tree, activeId, actions, onSelectFolder }) {
-  const nodes = useMemo(() => buildTree(tree.folders, tree.notes), [tree])
+  const [sortKey, setSortKey] = useState(loadSortKey)
+  const nodes = useMemo(() => buildTree(tree.folders, tree.notes, sortKey), [tree, sortKey])
   const [expanded, setExpanded] = useState(() => new Set())
   const [selected, setSelected] = useState('') // selected folder path; '' = vault root
   const [creating, setCreating] = useState(null) // { kind: 'note' | 'drawing' | 'folder', parent }
   const [renaming, setRenaming] = useState(null) // node being renamed
-  const [moving, setMoving] = useState(null) // node being moved (menu open)
+  const [menu, setMenu] = useState(null) // open context menu: { kind, node?, x, y, triggerEl }
+  const menuRef = useRef(null)
+  const nextMenuRef = useRef(null) // menu to swap to when the current one closes (Move to…)
+  const pressRef = useRef(null) // pending touch long-press: { timer, x, y }
+  const suppressClickRef = useRef(false) // swallow the click that follows a long-press
   const [confirmFolder, setConfirmFolder] = useState(null) // folder node awaiting delete confirm
   const [armedNote, setArmedNote] = useState(null) // note id armed for delete
   const [dropTarget, setDropTarget] = useState(null)
@@ -68,6 +113,93 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   }, [selected, onSelectFolder])
 
   useEffect(() => () => clearTimeout(armTimer.current), [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, sortKey)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [sortKey])
+
+  // ----- context menu plumbing -----
+  const showMenu = (m) => {
+    menuRef.current = m
+    setMenu(m)
+  }
+  // Stable close handler. Restores focus to the element that opened the menu,
+  // unless a follow-up menu was queued (Move to…).
+  const closeMenu = useCallback(() => {
+    const next = nextMenuRef.current
+    nextMenuRef.current = null
+    const cur = menuRef.current
+    menuRef.current = next
+    setMenu(next)
+    if (!next) cur?.triggerEl?.focus?.()
+  }, [])
+
+  const cancelPress = useCallback(() => {
+    if (pressRef.current) {
+      clearTimeout(pressRef.current.timer)
+      pressRef.current = null
+    }
+  }, [])
+
+  // Any scroll cancels a pending long-press; clear the timer on unmount.
+  useEffect(() => {
+    window.addEventListener('scroll', cancelPress, true)
+    return () => {
+      window.removeEventListener('scroll', cancelPress, true)
+      cancelPress()
+    }
+  }, [cancelPress])
+
+  const rowFocusTarget = (row) => row.querySelector('.ft-label') || row
+  const openNodeMenu = (node, x, y, triggerEl) => {
+    setError('')
+    showMenu({ kind: 'node', node, x, y, triggerEl })
+  }
+  const onRowContextMenu = (e, node) => {
+    if (renaming === node) return // leave the native menu on the rename input
+    e.preventDefault()
+    cancelPress()
+    openNodeMenu(node, e.clientX, e.clientY, rowFocusTarget(e.currentTarget))
+  }
+  const onRowPointerDown = (e, node) => {
+    if (e.pointerType === 'mouse' || renaming === node) return
+    cancelPress()
+    const row = e.currentTarget
+    const x = e.clientX
+    const y = e.clientY
+    pressRef.current = {
+      x,
+      y,
+      timer: setTimeout(() => {
+        pressRef.current = null
+        suppressClickRef.current = true
+        openNodeMenu(node, x, y, rowFocusTarget(row))
+      }, LONG_PRESS_MS),
+    }
+  }
+  const onRowPointerMove = (e) => {
+    const p = pressRef.current
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP) cancelPress()
+  }
+  const onRowClickCapture = (e) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+  const rowHandlers = (node) => ({
+    onContextMenu: (e) => onRowContextMenu(e, node),
+    onPointerDown: (e) => onRowPointerDown(e, node),
+    onPointerMove: onRowPointerMove,
+    onPointerUp: cancelPress,
+    onPointerCancel: cancelPress,
+    onClickCapture: onRowClickCapture,
+  })
 
   // Keep the active note visible: expand its ancestors and follow its folder.
   const activeFolder = useMemo(
@@ -146,7 +278,6 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   }
 
   const moveNode = async (node, targetFolder) => {
-    setMoving(null)
     if (node.type === 'note') {
       if (node.folder === targetFolder) return
       await run(() => actions.moveNote(node.id, targetFolder))
@@ -183,6 +314,8 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
 
   // ----- drag & drop -----
   const onDragStart = (e, node) => {
+    cancelPress()
+    suppressClickRef.current = false
     e.dataTransfer.setData(DND, JSON.stringify(node.type === 'note' ? { type: 'note', id: node.id } : { type: 'folder', path: node.path }))
     e.dataTransfer.effectAllowed = 'move'
   }
@@ -215,55 +348,114 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
   // ----- rendering -----
   const allFolders = useMemo(() => collectFolders(nodes), [nodes])
 
-  const renderMoveMenu = (node) => {
-    const targets = ['', ...allFolders].filter(
-      (p) => node.type !== 'folder' || (p !== node.path && !p.startsWith(node.path + '/')),
-    )
-    const current = node.type === 'note' ? node.folder : parentOf(node.path)
-    return (
-      <select
-        className="ft-move-select"
-        aria-label={`Move ${node.name} to`}
-        autoFocus
-        value={current}
-        onChange={(e) => moveNode(node, e.target.value)}
-        onBlur={() => setMoving(null)}
-        onKeyDown={(e) => e.key === 'Escape' && setMoving(null)}
-      >
-        {targets.map((p) => (
-          <option key={p} value={p}>
-            {p ? `/${p}` : '/ (vault root)'}
-          </option>
-        ))}
-      </select>
-    )
+  const renderMenu = () => {
+    if (!menu) return null
+    const anchor = { x: menu.x, y: menu.y }
+    if (menu.kind === 'sort') {
+      return (
+        <ContextMenu
+          key="sort"
+          anchor={anchor}
+          onClose={closeMenu}
+          items={SORT_OPTIONS.map((o) => ({
+            key: o.key,
+            label: o.label,
+            icon: checkIcon(o.key === sortKey),
+            onSelect: () => setSortKey(o.key),
+          }))}
+        />
+      )
+    }
+    const node = menu.node
+    if (menu.kind === 'move') {
+      const targets = ['', ...allFolders].filter(
+        (p) => node.type !== 'folder' || (p !== node.path && !p.startsWith(node.path + '/')),
+      )
+      const current = node.type === 'note' ? node.folder : parentOf(node.path)
+      return (
+        <ContextMenu
+          key="move"
+          anchor={anchor}
+          onClose={closeMenu}
+          items={targets.map((p) => ({
+            key: 'dest:' + p,
+            label: p ? `/${p}` : '/ (vault root)',
+            icon: checkIcon(p === current),
+            onSelect: () => moveNode(node, p),
+          }))}
+        />
+      )
+    }
+    const items = [
+      { key: 'rename', label: 'Rename', icon: IconRename, onSelect: () => setRenaming(node) },
+      {
+        key: 'move',
+        label: 'Move to…',
+        icon: IconMove,
+        onSelect: () => {
+          nextMenuRef.current = { ...menu, kind: 'move' }
+        },
+      },
+    ]
+    if (node.type === 'note') {
+      items.push({
+        key: 'duplicate',
+        label: 'Duplicate',
+        icon: IconCopy,
+        onSelect: () =>
+          run(() =>
+            actions.duplicateNote(
+              node,
+              tree.notes.filter((n) => n.folder === node.folder).map((n) => n.name),
+            ),
+          ),
+      })
+    }
+    items.push({
+      key: 'delete',
+      label: 'Delete',
+      icon: IconTrash,
+      danger: true,
+      onSelect: () => {
+        if (node.type === 'folder') setConfirmFolder(node)
+        else armNoteDelete(node.id)
+      },
+    })
+    return <ContextMenu key={'node:' + (node.id ?? node.path)} anchor={anchor} onClose={closeMenu} items={items} />
   }
 
   const rowActions = (node) => {
     const label = node.type === 'folder' ? 'folder' : 'note'
     const armed = node.type === 'note' && armedNote === node.id
     return (
-      <span className="ft-actions">
-        <button className="ft-act" aria-label={`Rename ${label} ${node.name}`} title="Rename" disabled={busy} onClick={() => { setError(''); setRenaming(node) }}>
-          Ren
-        </button>
-        <button className="ft-act" aria-label={`Move ${label} ${node.name}`} title="Move to…" disabled={busy} onClick={() => { setError(''); setMoving(node) }}>
-          Mv
-        </button>
-        <button
-          className={`ft-act ft-act-danger${armed ? ' is-armed' : ''}`}
-          aria-label={armed ? `Confirm delete note ${node.name}` : `Delete ${label} ${node.name}`}
-          title="Delete"
-          disabled={busy}
-          onClick={() => {
-            setError('')
-            if (node.type === 'folder') setConfirmFolder(node)
-            else armNoteDelete(node.id)
-          }}
-        >
-          {armed ? 'Confirm?' : 'Del'}
-        </button>
-      </span>
+      <>
+        {armed && (
+          <button
+            className="ft-act ft-act-danger is-armed"
+            aria-label={`Confirm delete note ${node.name}`}
+            title="Click again to delete"
+            disabled={busy}
+            onClick={() => armNoteDelete(node.id)}
+          >
+            Confirm?
+          </button>
+        )}
+        <span className="ft-actions">
+          <button
+            className="ft-more"
+            aria-label={`Actions for ${label} ${node.name}`}
+            title="Actions"
+            aria-haspopup="menu"
+            disabled={busy}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              openNodeMenu(node, r.left, r.bottom, e.currentTarget)
+            }}
+          >
+            <IconMore />
+          </button>
+        </span>
+      </>
     )
   }
 
@@ -288,16 +480,16 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
             style={pad}
             draggable={renaming !== node}
             onDragStart={(e) => onDragStart(e, node)}
+            {...rowHandlers(node)}
           >
             {nameCell(node) || (
               <button className="ft-label" role="treeitem" aria-selected={active} onClick={() => actions.select(node.id)}>
-                <span className="ft-glyph" aria-hidden="true">{isDrawingPath(node.rel_path) ? '✎' : '·'}</span>
+                <span className="ft-glyph" aria-hidden="true">{isDrawingPath(node.rel_path) ? <IconPen /> : <IconFile />}</span>
                 <span className="ft-name">{node.name || 'Untitled'}</span>
               </button>
             )}
             {renaming !== node && rowActions(node)}
           </div>
-          {moving === node && <div className="ft-inline" style={pad}>{renderMoveMenu(node)}</div>}
         </li>
       )
     }
@@ -313,6 +505,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
           onDragOver={(e) => onDragOver(e, node.path)}
           onDragLeave={() => setDropTarget((t) => (t === node.path ? null : t))}
           onDrop={(e) => onDrop(e, node.path)}
+          {...rowHandlers(node)}
         >
           {nameCell(node) || (
             <button
@@ -325,14 +518,14 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
                 toggle(node.path)
               }}
             >
-              <span className="ft-glyph" aria-hidden="true">{open ? '▾' : '▸'}</span>
+              <span className="ft-glyph" aria-hidden="true">{open ? <IconChevronDown /> : <IconChevronRight />}</span>
+              <span className="ft-glyph ft-glyph-folder" aria-hidden="true">{open ? <IconFolderOpen /> : <IconFolder />}</span>
               <span className="ft-name">{node.name}</span>
               <span className="ft-count">{node.children.length}</span>
             </button>
           )}
           {renaming !== node && rowActions(node)}
         </div>
-        {moving === node && <div className="ft-inline" style={pad}>{renderMoveMenu(node)}</div>}
         {confirmFolder === node && <FolderDeleteConfirm node={node} busy={busy} onConfirm={confirmFolderDelete} onCancel={() => setConfirmFolder(null)} />}
         {creating && creating.parent === node.path && open && (
           <div className="ft-inline" style={{ paddingLeft: `${0.35 + (depth + 1) * 0.9}rem` }}>
@@ -358,14 +551,26 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
         <span className="ft-target" title="Target folder for new items">
           in <code>{selected ? `/${selected}` : '/'}</code>
         </span>
-        <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'note', parent: selected }) }}>
-          + Note
+        <button className="notes-btn notes-btn-ghost ft-tb" aria-label="New note" title="New note" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'note', parent: selected }) }}>
+          <IconFilePlus />
         </button>
-        <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'drawing', parent: selected }) }}>
-          + Draw
+        <button className="notes-btn notes-btn-ghost ft-tb" aria-label="New drawing" title="New drawing" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'drawing', parent: selected }) }}>
+          <IconPen />
         </button>
-        <button className="notes-btn notes-btn-ghost ft-tb" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'folder', parent: selected }) }}>
-          + Folder
+        <button className="notes-btn notes-btn-ghost ft-tb" aria-label="New folder" title="New folder" disabled={busy} onClick={() => { setError(''); setCreating({ kind: 'folder', parent: selected }) }}>
+          <IconFolderPlus />
+        </button>
+        <button
+          className="notes-btn notes-btn-ghost ft-tb ft-sort"
+          aria-label="Sort notes"
+          title="Sort"
+          aria-haspopup="menu"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            showMenu({ kind: 'sort', x: r.left, y: r.bottom, triggerEl: e.currentTarget })
+          }}
+        >
+          <IconSort />
         </button>
       </div>
 
@@ -391,6 +596,7 @@ export default function FolderTree({ tree, activeId, actions, onSelectFolder }) 
         </ul>
         {nodes.length === 0 && !creating && <p className="notes-list-empty">Vault is empty.</p>}
       </div>
+      {renderMenu()}
     </div>
   )
 }
