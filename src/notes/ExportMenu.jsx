@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { api } from './api.js'
+import { IconExport } from './icons.jsx'
 
 // Export dropdown: current note / current folder / whole vault. Downloads via a
 // same-origin anchor click; the auth cookie rides along on the GET.
@@ -39,7 +40,8 @@ export default function ExportMenu({ noteId, folder }) {
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        Export
+        <IconExport aria-hidden="true" />
+        <span>Export</span>
       </button>
       {open && (
         <div className="notes-menu" role="menu" aria-label="Export">

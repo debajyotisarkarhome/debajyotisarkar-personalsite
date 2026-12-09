@@ -6,6 +6,7 @@ import Editor from './Editor.jsx'
 import DrawingEditor from './DrawingEditor.jsx'
 import Backlinks from './Backlinks.jsx'
 import ImportDialog from './ImportDialog.jsx'
+import { IconImport } from './icons.jsx'
 import ExportMenu from './ExportMenu.jsx'
 import { buildNoteIndex, buildAttachmentIndex } from './resolve.js'
 import { isDrawingPath } from './drawing.js'
@@ -337,8 +338,9 @@ export default function NotesApp({ onLogout }) {
         treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} onSelectFolder={setSelectedFolder} />}
         footSlot={
           <div className="notes-foot-tools">
-            <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)}>
-              Import
+            <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)} title="Import" aria-label="Import">
+              <IconImport aria-hidden="true" />
+              <span>Import</span>
             </button>
             <ExportMenu noteId={active?.id} folder={selectedFolder} />
           </div>
