@@ -73,3 +73,16 @@ test('does not mutate inputs', () => {
   assert.equal(JSON.stringify(folders), f)
   assert.equal(JSON.stringify(notes), n)
 })
+
+test('note nodes carry created_at', () => {
+  const t = buildTree([], [{ id: 'a', name: 'N', folder: '', rel_path: 'N.md', updated_at: 5, created_at: 3 }])
+  assert.equal(t[0].created_at, 3)
+})
+
+test('buildTree honors modified-desc', () => {
+  const notes = [
+    { id: 'a', name: 'old', folder: '', rel_path: 'old.md', updated_at: 1, created_at: 1 },
+    { id: 'b', name: 'new', folder: '', rel_path: 'new.md', updated_at: 9, created_at: 1 },
+  ]
+  assert.deepEqual(buildTree([], notes, 'modified-desc').map((n) => n.name), ['new', 'old'])
+})
