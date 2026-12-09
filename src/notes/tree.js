@@ -2,10 +2,10 @@ import { nodeComparator } from './sort.js'
 
 // Pure: turn the flat /api/tree shape into a nested structure for the sidebar.
 //
-// Input:  folders [{ path }], notes [{ id, name, folder, rel_path, updated_at }]
+// Input:  folders [{ path }], notes [{ id, name, folder, rel_path, updated_at, created_at }]
 // Output: array of nodes. Folder node:
 //           { type:'folder', name, path, children:[...] }
-//         Note node: { type:'note', id, name, folder, rel_path, updated_at }
+//         Note node: { type:'note', id, name, folder, rel_path, updated_at, created_at }
 //
 // Ordering (deterministic, independent of input order), at every level, is
 // given by nodeComparator(sortKey) from ./sort.js (default 'name-asc': folders
