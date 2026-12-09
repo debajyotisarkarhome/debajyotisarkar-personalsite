@@ -190,6 +190,18 @@ export default function NotesApp({ onLogout }) {
     }
   }, [saveNow])
 
+  // Click on an unresolved [[wikilink]]: create the note (same logic the old
+  // preview click used) and open it.
+  const createFromLink = useCallback(
+    async (title) => {
+      await saveNow()
+      const n = await api.createNote({ name: title, folder: active?.folder || '' })
+      await refreshAll()
+      openNote(n.id)
+    },
+    [saveNow, refreshAll, openNote, active],
+  )
+
   const isDrawing = !!active && isDrawingPath(active.rel_path)
 
   const selectTag = useCallback((tag) => {
@@ -340,6 +352,7 @@ export default function NotesApp({ onLogout }) {
               fromPath={active ? active.rel_path : ''}
               resolveNoteHref={noteHref}
               onOpenNote={openNote}
+              onCreateNote={createFromLink}
               onTag={selectTag}
               attachmentUrl={api.attachmentUrl}
               attachmentIndex={attIndexRef.current}

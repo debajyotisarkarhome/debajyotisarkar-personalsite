@@ -193,7 +193,7 @@ class LinkWidget extends WidgetType {
 
 // `[[Target]]` / `[[Target|alias]]`. Shows the alias (or the target's base name)
 // and, when the target resolves against the live note index, opens that note via
-// opts.onOpenNote on click. Unresolved targets are styled but non-navigating.
+// opts.onOpenNote on click. Unresolved targets are styled and, on click, create the note via opts.onCreateNote.
 class WikilinkWidget extends WidgetType {
   constructor(target, display, opts) {
     super()
@@ -218,6 +218,13 @@ class WikilinkWidget extends WidgetType {
       })
     } else {
       a.className = 'cm-wikilink cm-wikilink-unresolved'
+      a.addEventListener('mousedown', (e) => e.preventDefault())
+      a.addEventListener('click', (e) => {
+        e.preventDefault()
+        // Obsidian-style click-to-create, titled like the old preview did.
+        const title = cleanPath(this.target).replace(/\.md$/i, '')
+        if (title) this.opts.onCreateNote?.(title)
+      })
     }
     return a
   }

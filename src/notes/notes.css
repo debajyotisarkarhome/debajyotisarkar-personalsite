@@ -944,6 +944,7 @@
   cursor: default;
 }
 .cm-wikilink-unresolved {
+  cursor: pointer;
   color: var(--n-amber);
   border-bottom: 1px dashed rgba(242, 163, 65, 0.5);
 }

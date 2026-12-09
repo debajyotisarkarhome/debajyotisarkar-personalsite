@@ -60,6 +60,7 @@ export default function Editor({
   fromPath,
   resolveNoteHref,
   onOpenNote,
+  onCreateNote,
   onTag,
   attachmentUrl,
   attachmentIndex,
@@ -133,6 +134,7 @@ export default function Editor({
               fromPath={fromPath}
               resolveNoteHref={resolveNoteHref}
               onOpenNote={onOpenNote}
+              onCreateNote={onCreateNote}
               onTag={onTag}
               attachmentUrl={attachmentUrl}
               attachmentIndex={attachmentIndex}
