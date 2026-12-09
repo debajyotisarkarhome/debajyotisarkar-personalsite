@@ -12,8 +12,8 @@ export default function ContextMenu({ anchor, items, onClose }) {
     const el = ref.current
     if (!el) return
     const { width, height } = el.getBoundingClientRect()
-    const vw = window.innerWidth
-    const vh = window.innerHeight
+    const vw = document.documentElement.clientWidth
+    const vh = document.documentElement.clientHeight
     let left = anchor.x
     let top = anchor.y
     if (left + width > vw - MARGIN) left = vw - width - MARGIN
@@ -73,7 +73,7 @@ export default function ContextMenu({ anchor, items, onClose }) {
   return (
     <div
       ref={ref}
-      className="notes-menu"
+      className="notes-ctxmenu"
       role="menu"
       style={{ position: 'fixed', left: pos.left, top: pos.top }}
       onKeyDown={onMenuKeyDown}
@@ -86,7 +86,7 @@ export default function ContextMenu({ anchor, items, onClose }) {
             key={item.key}
             type="button"
             role="menuitem"
-            className={`notes-menu-item${item.danger ? ' is-danger' : ''}`}
+            className={`notes-ctxmenu-item${item.danger ? ' is-danger' : ''}`}
             aria-disabled={item.disabled ? 'true' : undefined}
             tabIndex={-1}
             onClick={() => activate(item)}
