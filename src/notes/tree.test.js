@@ -79,10 +79,18 @@ test('note nodes carry created_at', () => {
   assert.equal(t[0].created_at, 3)
 })
 
-test('buildTree honors modified-desc', () => {
+test('buildTree honors modified-desc (date beats name)', () => {
   const notes = [
-    { id: 'a', name: 'old', folder: '', rel_path: 'old.md', updated_at: 1, created_at: 1 },
-    { id: 'b', name: 'new', folder: '', rel_path: 'new.md', updated_at: 9, created_at: 1 },
+    { id: 'a', name: 'alpha', folder: '', rel_path: 'alpha.md', updated_at: 1, created_at: 1 },
+    { id: 'b', name: 'zeta', folder: '', rel_path: 'zeta.md', updated_at: 9, created_at: 1 },
   ]
-  assert.deepEqual(buildTree([], notes, 'modified-desc').map((n) => n.name), ['new', 'old'])
+  assert.deepEqual(buildTree([], notes, 'modified-desc').map((n) => n.name), ['zeta', 'alpha'])
+})
+
+test('buildTree honors created-desc (date beats name)', () => {
+  const notes = [
+    { id: 'a', name: 'alpha', folder: '', rel_path: 'alpha.md', updated_at: 5, created_at: 1 },
+    { id: 'b', name: 'zeta', folder: '', rel_path: 'zeta.md', updated_at: 5, created_at: 9 },
+  ]
+  assert.deepEqual(buildTree([], notes, 'created-desc').map((n) => n.name), ['zeta', 'alpha'])
 })
