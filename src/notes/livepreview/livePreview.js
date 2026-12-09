@@ -2,6 +2,8 @@ import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { rangesIntersect } from './engine.js'
 import { taskIndexAt } from './tasks.js'
+import { resolveLink } from '../resolve.js'
+import { safeUrl, isAbsoluteUrl, cleanPath } from '../linksem.js'
 
 // Live Preview engine (Obsidian-style).
 //
@@ -128,6 +130,119 @@ class CheckboxWidget extends WidgetType {
     return true
   }
 }
+// Clickable link replacing `[text](url)`, an autolink, or a bare URL. The live
+// `opts` is read at toDOM time. External hrefs (http/https/mailto) open in a new
+// tab, passed through safeUrl so an unsafe scheme (javascript:, data:text/html,
+// …) renders as INERT text with NO live href — never assigned to innerHTML.
+// Relative targets resolve to a note via the shared resolver and open it through
+// opts.onOpenNote on click.
+class LinkWidget extends WidgetType {
+  constructor(label, url, opts) {
+    super()
+    this.label = label
+    this.url = url
+    this.opts = opts
+  }
+  eq(other) {
+    return other.label === this.label && other.url === this.url
+  }
+  toDOM() {
+    const a = document.createElement('a')
+    a.textContent = this.label || this.url
+    if (isAbsoluteUrl(this.url)) {
+      const safe = safeUrl(this.url)
+      if (safe) {
+        a.className = 'cm-link'
+        a.setAttribute('href', safe)
+        a.setAttribute('target', '_blank')
+        a.setAttribute('rel', 'noopener')
+      } else {
+        a.className = 'cm-link cm-link-inert'
+      }
+    } else {
+      const { noteIndex, fromPath } = this.opts
+      const id = noteIndex ? resolveLink(this.url, fromPath, noteIndex) : null
+      if (id != null) {
+        a.className = 'cm-link cm-wikilink'
+        const href = this.opts.resolveNoteHref?.(id, this.url)
+        if (href) a.setAttribute('href', href)
+        a.addEventListener('mousedown', (e) => e.preventDefault())
+        a.addEventListener('click', (e) => {
+          e.preventDefault()
+          this.opts.onOpenNote?.(id)
+        })
+      } else {
+        a.className = 'cm-link cm-wikilink cm-wikilink-unresolved'
+      }
+    }
+    return a
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+// `[[Target]]` / `[[Target|alias]]`. Shows the alias (or the target's base name)
+// and, when the target resolves against the live note index, opens that note via
+// opts.onOpenNote on click. Unresolved targets are styled but non-navigating.
+class WikilinkWidget extends WidgetType {
+  constructor(target, display, opts) {
+    super()
+    this.target = target
+    this.display = display
+    this.opts = opts
+  }
+  eq(other) {
+    return other.target === this.target && other.display === this.display
+  }
+  toDOM() {
+    const a = document.createElement('a')
+    a.textContent = this.display
+    const { noteIndex, fromPath } = this.opts
+    const id = noteIndex ? resolveLink(this.target, fromPath, noteIndex) : null
+    if (id != null) {
+      a.className = 'cm-wikilink'
+      a.addEventListener('mousedown', (e) => e.preventDefault())
+      a.addEventListener('click', (e) => {
+        e.preventDefault()
+        this.opts.onOpenNote?.(id)
+      })
+    } else {
+      a.className = 'cm-wikilink cm-wikilink-unresolved'
+    }
+    return a
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+// `#tag`. Click filters the note list by that tag via the live opts.onTag.
+class TagWidget extends WidgetType {
+  constructor(tag, opts) {
+    super()
+    this.tag = tag
+    this.opts = opts
+  }
+  eq(other) {
+    return other.tag === this.tag
+  }
+  toDOM() {
+    const a = document.createElement('a')
+    a.className = 'cm-tag'
+    a.textContent = '#' + this.tag
+    a.addEventListener('mousedown', (e) => e.preventDefault())
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      this.opts.onTag?.(this.tag)
+    })
+    return a
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
 const RULE_REPLACE = Decoration.replace({ widget: new RuleWidget() })
 const BULLET_REPLACE = Decoration.replace({ widget: new BulletWidget() })
 
@@ -222,6 +337,113 @@ function decorateBlock(nodeRef, state, decos, range, opts) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Links, wikilinks and tags.
+//
+// `[text](url)`, `<autolink>` and bare URLs ARE Lezer nodes (Link / Autolink /
+// URL) — decorated from the tree. `[[wikilinks]]` are NOT modelled by Lezer (the
+// inner `[Foo]` parses as a bracket with no URL), and `#tag` is just paragraph
+// text, so both are found by scanning the source with the SAME rules the
+// Reading-view renderer (markdown.js) uses.
+// ---------------------------------------------------------------------------
+
+// Decorate a Link / Autolink / bare-URL node. Returns true when it has fully
+// rendered the node, so the walk must NOT descend into its children.
+function decorateLink(nodeRef, state, decos, opts) {
+  const { name } = nodeRef
+  if (name !== 'Link' && name !== 'Autolink' && name !== 'URL') return false
+  if (name === 'URL') {
+    // A URL inside a Link/Autolink is covered by its parent; only bare URLs here.
+    const pn = nodeRef.node.parent?.name
+    if (pn === 'Link' || pn === 'Autolink') return false
+  }
+
+  let urlNode = null
+  const marks = []
+  if (name === 'URL') {
+    urlNode = nodeRef.node
+  } else {
+    for (let c = nodeRef.node.firstChild; c; c = c.nextSibling) {
+      if (c.name === 'URL') urlNode = c
+      else if (c.name === 'LinkMark') marks.push(c)
+    }
+    // No URL child => a shortcut/reference bracket like `[Foo]` (also the inner
+    // node of a `[[wikilink]]`). Not an inline link; leave it for the scan.
+    if (!urlNode) return false
+  }
+
+  // Reveal rule: cursor on the line(s) -> leave raw source editable.
+  const lineFrom = state.doc.lineAt(nodeRef.from).from
+  const lineTo = state.doc.lineAt(nodeRef.to).to
+  if (rangesIntersect(state.selection.ranges, lineFrom, lineTo)) return false
+
+  const url = state.doc.sliceString(urlNode.from, urlNode.to)
+  const label =
+    name === 'Link' && marks.length >= 2
+      ? state.doc.sliceString(marks[0].to, marks[1].from)
+      : url
+  decos.push(
+    Decoration.replace({ widget: new LinkWidget(label, url, opts) }).range(nodeRef.from, nodeRef.to),
+  )
+  return true
+}
+
+// Same wikilink form as markdown.js's wikilinkPlugin, minus the `![[embed]]`
+// form (embeds are a later task): a non-escaped `!` before `[[` is excluded.
+const WIKILINK_RE = /(?<!!)\[\[([^\]\n]+)\]\]/g
+// Same hashtag rule as markdown.js's hashtagPlugin: `#` at a line start or after
+// whitespace, followed by tag characters.
+const TAG_RE = /(^|\s)#([A-Za-z0-9_/-]+)/gm
+
+// True when `pos` sits inside a construct where wikilinks/tags must not render:
+// code, raw HTML, or an actual link's text/url (prevents overlap with links).
+function inNoScan(state, pos) {
+  for (let node = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
+    if (/Code|HTML|Comment|URL|Link|Autolink/.test(node.name)) return true
+  }
+  return false
+}
+
+// Split a wikilink inner (`Target` or `Target|alias`) exactly like markdown.js:
+// a `\|` table-escaped pipe is also treated as the alias separator.
+function splitWikilink(inner) {
+  const m = /^((?:[^|\\]|\\(?!\|))*)\\?\|([\s\S]*)$/.exec(inner)
+  const target = (m ? m[1] : inner).trim()
+  const alias = m ? m[2].trim() : ''
+  return { target, alias }
+}
+
+// Scan the visible source for `[[wikilinks]]` and `#tags` and add their widgets.
+function scanInline(view, state, decos, opts) {
+  for (const range of view.visibleRanges) {
+    const text = state.doc.sliceString(range.from, range.to)
+
+    WIKILINK_RE.lastIndex = 0
+    for (let m; (m = WIKILINK_RE.exec(text)); ) {
+      const from = range.from + m.index
+      const to = from + m[0].length
+      if (inNoScan(state, from)) continue
+      const line = state.doc.lineAt(from)
+      if (rangesIntersect(state.selection.ranges, line.from, line.to)) continue
+      const { target, alias } = splitWikilink(m[1])
+      const display = alias || cleanPath(target).replace(/\.md$/i, '') || target
+      decos.push(
+        Decoration.replace({ widget: new WikilinkWidget(target, display, opts) }).range(from, to),
+      )
+    }
+
+    TAG_RE.lastIndex = 0
+    for (let m; (m = TAG_RE.exec(text)); ) {
+      const from = range.from + m.index + m[1].length // skip the leading-whitespace capture
+      const to = from + 1 + m[2].length
+      if (inNoScan(state, from)) continue
+      const line = state.doc.lineAt(from)
+      if (rangesIntersect(state.selection.ranges, line.from, line.to)) continue
+      decos.push(Decoration.replace({ widget: new TagWidget(m[2], opts) }).range(from, to))
+    }
+  }
+}
+
 function buildDecorations(view, opts) {
   const { state } = view
   const decos = []
@@ -230,19 +452,25 @@ function buildDecorations(view, opts) {
       from: range.from,
       to: range.to,
       enter: (nodeRef) => {
+        // A fully-rendered link replaces its whole span; don't descend into it.
+        if (decorateLink(nodeRef, state, decos, opts)) return false
         decorateInline(nodeRef, state, decos)
         decorateBlock(nodeRef, state, decos, range, opts)
       },
     })
   }
+  scanInline(view, state, decos, opts)
   // `true` → let CodeMirror sort the collected ranges by `from`/side, so we can
   // visit the tree in any order without hitting "Ranges must be added sorted".
   return Decoration.set(decos, true)
 }
 
-// `opts` is an open bag: unknown keys are ignored. Reads `onToggleTask` so far;
-// later tasks thread in noteIndex, fromPath, resolveNoteHref, attachmentUrl,
-// onOpenNote, onTag without changing this signature.
+// `opts` is an open bag: unknown keys are ignored. Reads `onToggleTask`, plus
+// for links/wikilinks/tags: `noteIndex` and `fromPath` (data — read at build
+// time so a note switch picks up the current note), `resolveNoteHref` (id ->
+// in-app href), and the LIVE callbacks `onOpenNote(id)` / `onTag(tag)`. The
+// callbacks and data are read through getters on the object MarkdownEditor
+// passes, so the once-built editor always sees the current note's values.
 export function livePreview(opts = {}) {
   return ViewPlugin.fromClass(
     class {

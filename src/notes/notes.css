@@ -1042,3 +1042,36 @@
   margin: 0.7em 0;
   border-top: 1px solid var(--n-line-2);
 }
+
+/* Live Preview links, wikilinks and tags. These replace the raw markup with a
+   clickable widget off-cursor; the raw source returns on the cursor's line. */
+.cm-link,
+.cm-wikilink {
+  color: var(--n-cyan);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(83, 198, 230, 0.35);
+  cursor: pointer;
+}
+.cm-link:hover,
+.cm-wikilink:hover {
+  border-bottom-color: var(--n-cyan);
+}
+/* Inert: an unsafe href (e.g. javascript:) is rendered as plain, non-live text. */
+.cm-link-inert {
+  color: var(--n-text);
+  border-bottom: none;
+  cursor: default;
+}
+.cm-wikilink-unresolved {
+  color: var(--n-amber);
+  border-bottom: 1px dashed rgba(242, 163, 65, 0.5);
+}
+.cm-wikilink-unresolved:hover {
+  border-bottom-color: var(--n-amber);
+}
+.cm-tag {
+  color: var(--n-cyan);
+  font-size: 0.9em;
+  border-bottom: none;
+  cursor: pointer;
+}

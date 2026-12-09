@@ -396,6 +396,11 @@ export default function NotesApp({ onLogout }) {
               saving={saving}
               mobileView={mobileView}
               setMobileView={setMobileView}
+              noteIndex={indexRef.current}
+              fromPath={active ? active.rel_path : ''}
+              resolveNoteHref={noteHref}
+              onOpenNote={openNote}
+              onTag={selectTag}
             />
           )}
           <Backlinks backlinks={active.backlinks || []} onSelect={openNote} />

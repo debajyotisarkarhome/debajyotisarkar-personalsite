@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'isomorphic-dompurify'
-import { resolveLink, resolveAttachment } from './resolve.js'
+import { resolveLink } from './resolve.js'
+import { IMAGE_EXT, hasExt, isAbsoluteUrl, cleanPath, attachmentRel } from './linksem.js'
 
 // Same split as server/src/parse.mjs splitFrontmatter.
 export function splitFrontmatter(body) {
@@ -18,44 +19,6 @@ function escapeAttr(s) {
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i
-const hasExt = (t) => /\.[^/.]+$/.test(t)
-const isAbsoluteUrl = (u) => /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u.trim())
-const dirOf = (p) => {
-  const i = String(p ?? '').lastIndexOf('/')
-  return i < 0 ? '' : p.slice(0, i)
-}
-
-function safeDecode(s) {
-  try { return decodeURIComponent(s) } catch { return s }
-}
-
-// Strip |alias, #sub and a leading ./ or / from a link target.
-function cleanPath(t) {
-  let x = String(t)
-  const pipe = x.indexOf('|')
-  if (pipe >= 0) x = x.slice(0, pipe)
-  const hash = x.indexOf('#')
-  if (hash >= 0) x = x.slice(0, hash)
-  return safeDecode(x).trim().replaceAll('\\', '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '')
-}
-
-// Resolve an attachment target to a vault rel_path, or null.
-function attachmentRel(target, env, { relativeToNote }) {
-  const t = cleanPath(target)
-  if (!t) return null
-  if (env.attachmentIndex) {
-    const hit = resolveAttachment(t, env.fromPath, env.attachmentIndex)
-    if (hit) return hit
-    if (relativeToNote === false) return null
-  }
-  if (relativeToNote && !t.includes('/')) {
-    const d = dirOf(env.fromPath)
-    return d ? `${d}/${t}` : t
-  }
-  return t
 }
 
 function noteAnchor(env, target, label) {

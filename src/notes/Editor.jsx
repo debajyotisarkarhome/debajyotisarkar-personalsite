@@ -60,6 +60,11 @@ export default function Editor({
   saving,
   mobileView,
   setMobileView,
+  noteIndex,
+  fromPath,
+  resolveNoteHref,
+  onOpenNote,
+  onTag,
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -137,6 +142,11 @@ export default function Editor({
               onChange={(body) => onChange({ body })}
               onBlur={onBlur}
               onToggleTask={(i) => onChange({ body: toggleTask(draft.body, i) })}
+              noteIndex={noteIndex}
+              fromPath={fromPath}
+              resolveNoteHref={resolveNoteHref}
+              onOpenNote={onOpenNote}
+              onTag={onTag}
               placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
             />
           </Suspense>

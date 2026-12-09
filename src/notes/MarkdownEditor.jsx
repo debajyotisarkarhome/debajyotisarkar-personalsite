@@ -32,12 +32,44 @@ const theme = EditorView.theme(
 // CodeMirror 6 source editor for a note body. Plain-string contract:
 // onChange(nextBody) on user edits; `value` changes from outside (e.g.
 // switching notes) replace the doc only when they differ from it.
-export default function MarkdownEditor({ value, onChange, onBlur, placeholder, opts, onToggleTask }) {
+export default function MarkdownEditor({
+  value,
+  onChange,
+  onBlur,
+  placeholder,
+  opts,
+  onToggleTask,
+  noteIndex,
+  fromPath,
+  resolveNoteHref,
+  onOpenNote,
+  onTag,
+}) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
-  // Latest callbacks, so the once-built editor never calls a stale closure.
-  const cbRef = useRef({ onChange, onBlur, onToggleTask })
-  cbRef.current = { onChange, onBlur, onToggleTask }
+  // Latest callbacks + link data, so the once-built editor never reads a stale
+  // closure. Switching notes changes `noteIndex`/`fromPath` and the live
+  // callbacks here without rebuilding the editor; the live opts below read from
+  // this ref, so a click (or a re-render) always reaches the current note.
+  const cbRef = useRef()
+  cbRef.current = { onChange, onBlur, onToggleTask, noteIndex, fromPath, resolveNoteHref, onOpenNote, onTag }
+
+  // Stable opts object handed to the live-preview plugin once. Its getters and
+  // wrapped callbacks delegate to cbRef, so decorations rebuilt after a note
+  // switch resolve against the current note and fire the current handlers.
+  const liveOptsRef = useRef({
+    ...opts,
+    get noteIndex() {
+      return cbRef.current.noteIndex
+    },
+    get fromPath() {
+      return cbRef.current.fromPath
+    },
+    resolveNoteHref: (id, target) => cbRef.current.resolveNoteHref?.(id, target),
+    onToggleTask: (i) => cbRef.current.onToggleTask?.(i),
+    onOpenNote: (id) => cbRef.current.onOpenNote?.(id),
+    onTag: (t) => cbRef.current.onTag?.(t),
+  })
 
   useEffect(() => {
     const view = new EditorView({
@@ -50,7 +82,7 @@ export default function MarkdownEditor({ value, onChange, onBlur, placeholder, o
           // GFM so the tree exposes Strikethrough (and, for later tasks,
           // Table / task-list nodes) for the Live Preview engine to match.
           markdown({ base: markdownLanguage, extensions: [GFM] }),
-          livePreview({ ...opts, onToggleTask: (i) => cbRef.current.onToggleTask?.(i) }),
+          livePreview(liveOptsRef.current),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({
             'aria-label': 'Note body',
