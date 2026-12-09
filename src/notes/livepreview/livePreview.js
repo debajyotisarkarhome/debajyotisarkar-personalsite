@@ -1,4 +1,4 @@
-import { ViewPlugin, Decoration } from '@codemirror/view'
+import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view'
 import { syntaxTree } from '@codemirror/language'
 import { rangesIntersect } from './engine.js'
 
@@ -11,8 +11,8 @@ import { rangesIntersect } from './engine.js'
 // viewport changes — a large note must not re-walk the whole document on every
 // keystroke.
 //
-// This file owns inline emphasis only. Later tasks (headings, lists, tasks,
-// links, images, tables) extend the engine by adding node-type handlers to the
+// This file owns inline emphasis and block constructs (headings, quotes, rules,
+// lists, code blocks). Later tasks (tasks, links, images, tables) extend the engine by adding node-type handlers to the
 // dispatch below; the walk, the reveal rule, and the sorted-build machinery are
 // shared and should not need to change.
 
@@ -59,14 +59,133 @@ function decorateInline(nodeRef, state, decos) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Block constructs.
+//
+// Reveal here is PER LINE, like Obsidian: a multi-line construct (quote, code
+// block, list) hides its raw syntax on every line except the one(s) the cursor
+// is on. So each handler asks `lineRevealed` for the specific line it is about
+// to hide syntax on, rather than for the construct's whole span. Line-level
+// styling (heading size, quote border, code background) always applies; only
+// the hiding of marker characters is gated by the reveal rule.
+// ---------------------------------------------------------------------------
+
+const HEADING_LINE = Object.fromEntries(
+  [1, 2, 3, 4, 5, 6].map((n) => [`ATXHeading${n}`, Decoration.line({ class: `cm-h${n}` })]),
+)
+const QUOTE_LINE = Decoration.line({ class: 'cm-blockquote' })
+const CODE_LINE = Decoration.line({ class: 'cm-codeblock' })
+const CODE_INFO = Decoration.mark({ class: 'cm-codeinfo' })
+const NUMBER_MARK = Decoration.mark({ class: 'cm-list-num' })
+
+// Small replace-widgets. `eq` lets CodeMirror reuse the DOM when unchanged.
+class RuleWidget extends WidgetType {
+  eq() {
+    return true
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = 'cm-hr'
+    return el
+  }
+}
+class BulletWidget extends WidgetType {
+  eq() {
+    return true
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = 'cm-list-bullet'
+    el.textContent = '\u2022'
+    return el
+  }
+}
+const RULE_REPLACE = Decoration.replace({ widget: new RuleWidget() })
+const BULLET_REPLACE = Decoration.replace({ widget: new BulletWidget() })
+
+// True when the cursor/selection touches `line` (so its raw syntax stays shown).
+function lineRevealed(state, line) {
+  return rangesIntersect(state.selection.ranges, line.from, line.to)
+}
+
+// Push `deco` as a line decoration on every line the node spans, clamped to the
+// visible range being walked so a huge block doesn't decorate offscreen lines.
+function decorateLines(nodeRef, state, decos, range, deco) {
+  const first = state.doc.lineAt(Math.max(nodeRef.from, range.from)).number
+  const last = state.doc.lineAt(Math.min(nodeRef.to, range.to)).number
+  for (let n = first; n <= last; n++) decos.push(deco.range(state.doc.line(n).from))
+}
+
+// Hide `[from, to)` plus one trailing space when present (e.g. `# `, `> `).
+function hideWithSpace(state, decos, from, to, line) {
+  const end = to < line.to && state.doc.sliceString(to, to + 1) === ' ' ? to + 1 : to
+  decos.push(HIDE_MARKER.range(from, end))
+}
+
+function decorateBlock(nodeRef, state, decos, range) {
+  const { name } = nodeRef
+  const headingLine = HEADING_LINE[name]
+  if (headingLine) {
+    const line = state.doc.lineAt(nodeRef.from)
+    decos.push(headingLine.range(line.from))
+    if (lineRevealed(state, line)) return
+    for (let c = nodeRef.node.firstChild; c; c = c.nextSibling) {
+      if (c.name === 'HeaderMark') hideWithSpace(state, decos, c.from, c.to, line)
+    }
+    return
+  }
+  switch (name) {
+    case 'Blockquote':
+      decorateLines(nodeRef, state, decos, range, QUOTE_LINE)
+      return
+    case 'QuoteMark': {
+      const line = state.doc.lineAt(nodeRef.from)
+      if (!lineRevealed(state, line)) hideWithSpace(state, decos, nodeRef.from, nodeRef.to, line)
+      return
+    }
+    case 'HorizontalRule': {
+      const line = state.doc.lineAt(nodeRef.from)
+      if (!lineRevealed(state, line)) decos.push(RULE_REPLACE.range(nodeRef.from, nodeRef.to))
+      return
+    }
+    case 'ListMark': {
+      const line = state.doc.lineAt(nodeRef.from)
+      if (lineRevealed(state, line)) return
+      if (nodeRef.node.parent?.parent?.name === 'BulletList') {
+        decos.push(BULLET_REPLACE.range(nodeRef.from, nodeRef.to))
+      } else {
+        decos.push(NUMBER_MARK.range(nodeRef.from, nodeRef.to))
+      }
+      return
+    }
+    case 'FencedCode':
+    case 'CodeBlock':
+      decorateLines(nodeRef, state, decos, range, CODE_LINE)
+      return
+    case 'CodeMark': {
+      // Inline code's CodeMark is handled by decorateInline; only fences here.
+      if (nodeRef.node.parent?.name !== 'FencedCode') return
+      const line = state.doc.lineAt(nodeRef.from)
+      if (!lineRevealed(state, line)) decos.push(HIDE_MARKER.range(nodeRef.from, nodeRef.to))
+      return
+    }
+    case 'CodeInfo':
+      decos.push(CODE_INFO.range(nodeRef.from, nodeRef.to))
+      return
+  }
+}
+
 function buildDecorations(view) {
   const { state } = view
   const decos = []
-  for (const { from, to } of view.visibleRanges) {
+  for (const range of view.visibleRanges) {
     syntaxTree(state).iterate({
-      from,
-      to,
-      enter: (nodeRef) => decorateInline(nodeRef, state, decos),
+      from: range.from,
+      to: range.to,
+      enter: (nodeRef) => {
+        decorateInline(nodeRef, state, decos)
+        decorateBlock(nodeRef, state, decos, range)
+      },
     })
   }
   // `true` → let CodeMirror sort the collected ranges by `from`/side, so we can

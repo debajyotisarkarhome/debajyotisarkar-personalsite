@@ -1000,3 +1000,36 @@
   border-radius: 3px;
   padding: 0.05em 0.3em;
 }
+
+/* Live Preview block constructs. Line decorations add classes to .cm-line; the
+   raw `#` / `>` / fence markers are hidden by Decoration.replace off-cursor. */
+.cm-h1, .cm-h2, .cm-h3, .cm-h4, .cm-h5, .cm-h6 { font-weight: 700; line-height: 1.3; }
+.cm-h1 { font-size: 1.8em; }
+.cm-h2 { font-size: 1.5em; }
+.cm-h3 { font-size: 1.3em; }
+.cm-h4 { font-size: 1.15em; }
+.cm-h5 { font-size: 1.05em; }
+.cm-h6 { font-size: 1em; color: var(--n-muted); }
+
+.cm-blockquote {
+  border-left: 3px solid var(--n-amber);
+  padding-left: 12px;
+  color: var(--n-muted);
+}
+
+.cm-codeblock {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  background: var(--n-panel-2);
+  padding: 0 12px;
+}
+.cm-codeinfo { color: var(--n-muted); }
+
+.cm-list-bullet { color: var(--n-amber); display: inline-block; width: 1em; text-align: center; }
+.cm-list-num { color: var(--n-amber); }
+
+.cm-hr {
+  display: block;
+  height: 0;
+  margin: 0.7em 0;
+  border-top: 1px solid var(--n-line-2);
+}
