@@ -12,7 +12,11 @@ test('POST /api/folders then GET /api/tree shows empty folder and ancestors', as
   const tree = (await call('GET', '/api/tree')).json()
   assert.deepEqual(tree.folders.map((f) => f.path).sort(), ['A', 'A/B'])
   assert.equal(tree.notes.length, 1)
-  assert.deepEqual(Object.keys(tree.notes[0]).sort(), ['folder', 'id', 'name', 'rel_path', 'updated_at'])
+  assert.deepEqual(
+    Object.keys(tree.notes[0]).sort(),
+    ['created_at', 'folder', 'id', 'name', 'rel_path', 'updated_at'],
+  )
+  assert.equal(typeof tree.notes[0].created_at, 'number')
   await app.close()
 })
 

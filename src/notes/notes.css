@@ -128,6 +128,19 @@
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
+.notes-btn:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.notes-btn > svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: block;
+}
+
 .notes-btn-accent {
   background: var(--n-amber);
   color: #0f1115;
@@ -272,6 +285,14 @@
   margin-top: auto;
   padding-top: 0.5rem;
   border-top: 1px solid var(--n-line);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+/* Footer actions are icon-only: square them off so Import, Export and Log out
+   sit together on one row. */
+.notes-sidebar-foot .notes-btn {
+  padding: 0.4rem;
 }
 
 /* ---------- editor ---------- */
@@ -475,8 +496,7 @@
   /* 16px inputs stop iOS Safari from zooming in on focus. */
   .notes-search,
   .notes-md-editor .cm-editor .cm-scroller,
-  .ft-input,
-  .ft-move-select {
+  .ft-input {
     font-size: 16px;
   }
   /* Roomier tap targets on touch. */
@@ -487,10 +507,14 @@
     padding: 0.32rem 0.55rem;
     font-size: 0.74rem;
   }
-  .ft-tb,
-  .notes-foot-tools .notes-btn,
-  .notes-sidebar-foot .notes-btn {
+  .ft-more {
+    padding: 0.4rem;
+  }
+  .ft-tb {
     padding: 0.55rem 0.8rem;
+  }
+  .notes-sidebar-foot .notes-btn {
+    padding: 0.55rem;
   }
 }
 
@@ -566,6 +590,13 @@
   border-radius: 6px;
   padding-right: 0.25rem;
 }
+@media (hover: none) {
+  .ft-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
 .ft-row:hover,
 .ft-row:focus-within {
   background: var(--n-panel-2);
@@ -601,8 +632,9 @@
 }
 .ft-label:focus-visible,
 .ft-act:focus-visible,
-.ft-input:focus-visible,
-.ft-move-select:focus-visible {
+.ft-more:focus-visible,
+.ft-tb:focus-visible,
+.ft-input:focus-visible {
   outline: 2px solid var(--n-cyan);
   outline-offset: 1px;
 }
@@ -621,6 +653,9 @@
   white-space: nowrap;
 }
 .ft-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 0.9rem;
   text-align: center;
   color: var(--n-amber);
@@ -628,6 +663,50 @@
 }
 .ft-note .ft-glyph {
   color: var(--n-muted);
+}
+.ft-glyph svg,
+.ft-tb svg,
+.ft-more svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.ft-glyph-folder {
+  margin-left: -0.1rem;
+}
+.ft-tb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ft-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--n-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 0.2rem;
+  cursor: pointer;
+}
+.ft-more:hover:not(:disabled) {
+  color: var(--n-text);
+  border-color: var(--n-line-2);
+}
+.ft-more:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* check mark / spacer inside sort + move menus */
+.ft-check {
+  color: var(--n-cyan);
+}
+.ft-check-blank {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 .notes-sidebar-actions {
   display: inline-flex;
@@ -676,8 +755,7 @@
 .ft-inline {
   padding: 0.2rem 0.2rem 0.2rem 0.35rem;
 }
-.ft-input,
-.ft-move-select {
+.ft-input {
   width: 100%;
   background: var(--n-bg);
   border: 1px solid var(--n-cyan);
@@ -758,7 +836,6 @@
 .notes-foot-tools {
   display: flex;
   gap: 0.4rem;
-  margin-bottom: 0.5rem;
 }
 .notes-export {
   position: relative;
@@ -1006,4 +1083,57 @@
   background: var(--n-panel-2);
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
   font-size: 0.85em;
+}
+
+/* ---- Context menu ---- */
+.notes-ctxmenu {
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--n-panel-2);
+  border: 1px solid var(--n-line-2);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: var(--n-text);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .notes-ctxmenu {
+    animation: notes-ctxmenu-in 120ms ease-out;
+  }
+  @keyframes notes-ctxmenu-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+.notes-ctxmenu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.notes-ctxmenu-item:hover { background: var(--n-panel); }
+.notes-ctxmenu-item:focus-visible {
+  outline: 2px solid var(--n-amber);
+  outline-offset: -2px;
+  background: var(--n-panel);
+}
+.notes-ctxmenu-item.is-danger { color: var(--n-danger); }
+.notes-ctxmenu-item[aria-disabled='true'],
+.notes-ctxmenu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
 }

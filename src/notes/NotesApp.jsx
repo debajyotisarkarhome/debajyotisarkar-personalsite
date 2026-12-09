@@ -6,9 +6,11 @@ import Editor from './Editor.jsx'
 import DrawingEditor from './DrawingEditor.jsx'
 import Backlinks from './Backlinks.jsx'
 import ImportDialog from './ImportDialog.jsx'
+import { IconImport } from './icons.jsx'
 import ExportMenu from './ExportMenu.jsx'
 import { buildNoteIndex, buildAttachmentIndex } from './resolve.js'
 import { isDrawingPath } from './drawing.js'
+import { duplicateName } from './duplicate.js'
 
 const AUTOSAVE_MS = 800
 
@@ -88,6 +90,7 @@ export default function NotesApp({ onLogout }) {
         name: updated.name,
         folder: updated.folder,
         rel_path: updated.rel_path,
+        created_at: updated.created_at,
         updated_at: updated.updated_at,
       }
       indexRef.current = buildNoteIndex([
@@ -276,6 +279,20 @@ export default function NotesApp({ onLogout }) {
           const n = await api.getNote(id)
           await api.updateNote(id, { name: n.name, body: n.body, folder })
         }),
+      duplicateNote: async (node, siblingNames = []) => {
+        const copy = await mutate(async () => {
+          const src = await api.getNote(node.id)
+          const name = duplicateName(src.name, siblingNames)
+          const n = await api.createNote({
+            name,
+            folder: src.folder,
+            ...(isDrawingPath(node.rel_path) ? { kind: 'drawing' } : {}),
+          })
+          await api.updateNote(n.id, { name: n.name ?? name, body: src.body, folder: src.folder })
+          return n
+        })
+        openNote(copy.id)
+      },
       deleteNote: (id) =>
         mutate(async () => {
           if (activeIdRef.current === id) clearActive()
@@ -321,8 +338,8 @@ export default function NotesApp({ onLogout }) {
         treeSlot={<FolderTree tree={tree} activeId={active?.id} actions={treeActions} onSelectFolder={setSelectedFolder} />}
         footSlot={
           <div className="notes-foot-tools">
-            <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)}>
-              Import
+            <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)} title="Import" aria-label="Import">
+              <IconImport aria-hidden="true" />
             </button>
             <ExportMenu noteId={active?.id} folder={selectedFolder} />
           </div>

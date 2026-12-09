@@ -1,5 +1,7 @@
 // Left pane: search, tag filter, new-note action, and either the folder tree
 // (treeSlot, when browsing) or the flat list (search results / tag filter).
+import { IconFilePlus, IconPen, IconLogout } from './icons.jsx'
+
 export default function NoteList({
   notes,
   searching,
@@ -21,11 +23,13 @@ export default function NoteList({
       <div className="notes-sidebar-head">
         <span className="notes-brand">Notes</span>
         <span className="notes-sidebar-actions">
-          <button className="notes-btn notes-btn-ghost" onClick={onNewDrawing} title="New drawing">
-            + Draw
+          <button className="notes-btn notes-btn-ghost" onClick={onNewDrawing} title="New drawing" aria-label="New drawing">
+            <IconPen aria-hidden="true" />
+            <span>Draw</span>
           </button>
-          <button className="notes-btn notes-btn-accent" onClick={onNew} title="New note">
-            + New
+          <button className="notes-btn notes-btn-accent" onClick={onNew} title="New note" aria-label="New note">
+            <IconFilePlus aria-hidden="true" />
+            <span>New</span>
           </button>
         </span>
       </div>
@@ -76,8 +80,8 @@ export default function NoteList({
 
       <div className="notes-sidebar-foot">
         {footSlot}
-        <button className="notes-btn notes-btn-ghost" onClick={onLogout}>
-          Log out
+        <button className="notes-btn notes-btn-ghost" onClick={onLogout} title="Log out" aria-label="Log out">
+          <IconLogout aria-hidden="true" />
         </button>
       </div>
     </aside>
