@@ -223,6 +223,8 @@ ol {
 }
 .hero-head {
   font-size: var(--text-display);
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .hero-sub {
   margin-top: var(--space-lg);
