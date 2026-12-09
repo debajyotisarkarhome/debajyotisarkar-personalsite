@@ -82,7 +82,6 @@ export default function NoteList({
         {footSlot}
         <button className="notes-btn notes-btn-ghost" onClick={onLogout} title="Log out" aria-label="Log out">
           <IconLogout aria-hidden="true" />
-          <span>Log out</span>
         </button>
       </div>
     </aside>

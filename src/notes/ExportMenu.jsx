@@ -38,10 +38,11 @@ export default function ExportMenu({ noteId, folder }) {
         className="notes-btn notes-btn-ghost"
         aria-haspopup="menu"
         aria-expanded={open}
+        title="Export"
+        aria-label="Export"
         onClick={() => setOpen((o) => !o)}
       >
         <IconExport aria-hidden="true" />
-        <span>Export</span>
       </button>
       {open && (
         <div className="notes-menu" role="menu" aria-label="Export">

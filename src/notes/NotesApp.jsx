@@ -340,7 +340,6 @@ export default function NotesApp({ onLogout }) {
           <div className="notes-foot-tools">
             <button className="notes-btn notes-btn-ghost" onClick={() => setImporting(true)} title="Import" aria-label="Import">
               <IconImport aria-hidden="true" />
-              <span>Import</span>
             </button>
             <ExportMenu noteId={active?.id} folder={selectedFolder} />
           </div>

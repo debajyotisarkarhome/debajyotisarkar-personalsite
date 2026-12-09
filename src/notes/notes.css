@@ -285,6 +285,14 @@
   margin-top: auto;
   padding-top: 0.5rem;
   border-top: 1px solid var(--n-line);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+/* Footer actions are icon-only: square them off so Import, Export and Log out
+   sit together on one row. */
+.notes-sidebar-foot .notes-btn {
+  padding: 0.4rem;
 }
 
 /* ---------- editor ---------- */
@@ -502,10 +510,11 @@
   .ft-more {
     padding: 0.4rem;
   }
-  .ft-tb,
-  .notes-foot-tools .notes-btn,
-  .notes-sidebar-foot .notes-btn {
+  .ft-tb {
     padding: 0.55rem 0.8rem;
+  }
+  .notes-sidebar-foot .notes-btn {
+    padding: 0.55rem;
   }
 }
 
@@ -827,7 +836,6 @@
 .notes-foot-tools {
   display: flex;
   gap: 0.4rem;
-  margin-bottom: 0.5rem;
 }
 .notes-export {
   position: relative;
