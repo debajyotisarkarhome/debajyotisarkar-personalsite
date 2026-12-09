@@ -65,6 +65,8 @@ export default function Editor({
   resolveNoteHref,
   onOpenNote,
   onTag,
+  attachmentUrl,
+  attachmentIndex,
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -147,6 +149,8 @@ export default function Editor({
               resolveNoteHref={resolveNoteHref}
               onOpenNote={onOpenNote}
               onTag={onTag}
+              attachmentUrl={attachmentUrl}
+              attachmentIndex={attachmentIndex}
               placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
             />
           </Suspense>

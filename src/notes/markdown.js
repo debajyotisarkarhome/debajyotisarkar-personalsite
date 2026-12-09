@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'isomorphic-dompurify'
 import { resolveLink } from './resolve.js'
-import { IMAGE_EXT, hasExt, isAbsoluteUrl, cleanPath, attachmentRel } from './linksem.js'
+import { IMAGE_EXT, hasExt, isAbsoluteUrl, cleanPath, attachmentRel, parseImageSize } from './linksem.js'
 
 // Same split as server/src/parse.mjs splitFrontmatter.
 export function splitFrontmatter(body) {
@@ -82,10 +82,10 @@ function wikilinkPlugin(md) {
     if (IMAGE_EXT.test(t)) {
       const url = env.attachmentUrl ? env.attachmentUrl(rel) : rel
       // |200 or |200x100 are Obsidian size hints; anything else is alt text.
-      const size = /^(\d+)(?:x(\d+))?$/.exec(alias)
-      const w = size ? ` width="${size[1]}"` : ''
-      const h = size && size[2] ? ` height="${size[2]}"` : ''
-      const alt = size ? t : alias || t
+      const { width, height } = parseImageSize(alias)
+      const w = width ? ` width="${width}"` : ''
+      const h = height ? ` height="${height}"` : ''
+      const alt = width ? t : alias || t
       return `<img src="${escapeAttr(url)}" alt="${escapeAttr(alt)}"${w}${h}>`
     }
     return downloadAnchor(env, rel, t)

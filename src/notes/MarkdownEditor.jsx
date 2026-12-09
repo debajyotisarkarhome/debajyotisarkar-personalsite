@@ -44,6 +44,8 @@ export default function MarkdownEditor({
   resolveNoteHref,
   onOpenNote,
   onTag,
+  attachmentUrl,
+  attachmentIndex,
 }) {
   const hostRef = useRef(null)
   const viewRef = useRef(null)
@@ -52,7 +54,7 @@ export default function MarkdownEditor({
   // callbacks here without rebuilding the editor; the live opts below read from
   // this ref, so a click (or a re-render) always reaches the current note.
   const cbRef = useRef()
-  cbRef.current = { onChange, onBlur, onToggleTask, noteIndex, fromPath, resolveNoteHref, onOpenNote, onTag }
+  cbRef.current = { onChange, onBlur, onToggleTask, noteIndex, fromPath, resolveNoteHref, onOpenNote, onTag, attachmentUrl, attachmentIndex }
 
   // Stable opts object handed to the live-preview plugin once. Its getters and
   // wrapped callbacks delegate to cbRef, so decorations rebuilt after a note
@@ -65,6 +67,10 @@ export default function MarkdownEditor({
     get fromPath() {
       return cbRef.current.fromPath
     },
+    get attachmentIndex() {
+      return cbRef.current.attachmentIndex
+    },
+    attachmentUrl: (rel) => cbRef.current.attachmentUrl?.(rel),
     resolveNoteHref: (id, target) => cbRef.current.resolveNoteHref?.(id, target),
     onToggleTask: (i) => cbRef.current.onToggleTask?.(i),
     onOpenNote: (id) => cbRef.current.onOpenNote?.(id),

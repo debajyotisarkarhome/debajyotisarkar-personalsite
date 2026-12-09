@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { safeUrl, cleanPath, isAbsoluteUrl, hasExt, IMAGE_EXT } from './linksem.js'
+import { safeUrl, cleanPath, isAbsoluteUrl, hasExt, IMAGE_EXT, parseImageSize } from './linksem.js'
 
 // --- safeUrl: the URL-safety gate -----------------------------------------
 
@@ -47,6 +47,35 @@ test('safeUrl allows data:image/* only when allowDataImage is set', () => {
   )
 })
 
+test('safeUrl rejects data:image/svg+xml even with allowDataImage (SVG XSS)', () => {
+  // SVG can execute script, so it is never a safe image src.
+  assert.equal(safeUrl('data:image/svg+xml,<svg onload=alert(1)></svg>'), null)
+  assert.equal(
+    safeUrl('data:image/svg+xml,<svg onload=alert(1)></svg>', { allowDataImage: true }),
+    null,
+  )
+  assert.equal(safeUrl('data:image/svg+xml;base64,PHN2Zz4=', { allowDataImage: true }), null)
+  // A raster image still passes with the flag.
+  assert.equal(
+    safeUrl('data:image/png;base64,AAAA', { allowDataImage: true }),
+    'data:image/png;base64,AAAA',
+  )
+})
+
+test('safeUrl allows only known raster data-image subtypes with the flag', () => {
+  for (const s of [
+    'data:image/jpeg;base64,/9j/',
+    'data:image/gif;base64,R0lGOD',
+    'data:image/webp;base64,UklGR',
+    'data:image/bmp;base64,Qk0',
+    'data:image/avif;base64,AAAA',
+  ]) {
+    assert.equal(safeUrl(s, { allowDataImage: true }), s, s)
+  }
+  // Unknown / made-up subtypes are rejected even with the flag.
+  assert.equal(safeUrl('data:image/x-evil;base64,AAAA', { allowDataImage: true }), null)
+})
+
 test('safeUrl returns null for nullish input', () => {
   assert.equal(safeUrl(null), null)
   assert.equal(safeUrl(undefined), null)
@@ -75,4 +104,13 @@ test('hasExt and IMAGE_EXT classify file names', () => {
   assert.equal(hasExt('Folder/note'), false)
   assert.equal(IMAGE_EXT.test('pic.PNG'), true)
   assert.equal(IMAGE_EXT.test('doc.pdf'), false)
+})
+
+test('parseImageSize reads width-only and WxH hints, ignores captions', () => {
+  assert.deepEqual(parseImageSize('200'), { width: '200', height: null })
+  assert.deepEqual(parseImageSize('200x100'), { width: '200', height: '100' })
+  assert.deepEqual(parseImageSize(' 320x240 '), { width: '320', height: '240' })
+  assert.deepEqual(parseImageSize('a caption'), { width: null, height: null })
+  assert.deepEqual(parseImageSize(''), { width: null, height: null })
+  assert.deepEqual(parseImageSize(null), { width: null, height: null })
 })

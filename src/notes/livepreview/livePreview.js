@@ -1,9 +1,18 @@
-import { ViewPlugin, Decoration, WidgetType } from '@codemirror/view'
+import { ViewPlugin, Decoration, WidgetType, EditorView } from '@codemirror/view'
+import { StateField } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
-import { rangesIntersect } from './engine.js'
+import { rangesIntersect, parsePipeTable } from './engine.js'
 import { taskIndexAt } from './tasks.js'
 import { resolveLink } from '../resolve.js'
-import { safeUrl, isAbsoluteUrl, cleanPath } from '../linksem.js'
+import {
+  safeUrl,
+  isAbsoluteUrl,
+  cleanPath,
+  attachmentRel,
+  parseImageSize,
+  IMAGE_EXT,
+  hasExt,
+} from '../linksem.js'
 
 // Live Preview engine (Obsidian-style).
 //
@@ -243,8 +252,130 @@ class TagWidget extends WidgetType {
   }
 }
 
+// Inline rendered image, from `![alt](url)` or an `![[embed.png]]`. `src` has
+// ALREADY passed through safeUrl (with allowDataImage) at build time, so an
+// unsafe scheme never reaches here — a rejected src yields a MissingWidget
+// instead. `src` is assigned via setAttribute, never innerHTML. The size hint
+// (|w / |wxh on embeds) sets width/height attributes.
+class ImageWidget extends WidgetType {
+  constructor(src, alt, width, height) {
+    super()
+    this.src = src
+    this.alt = alt
+    this.width = width
+    this.height = height
+  }
+  eq(other) {
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.width === this.width &&
+      other.height === this.height
+    )
+  }
+  toDOM() {
+    const img = document.createElement('img')
+    img.className = 'cm-image'
+    img.setAttribute('src', this.src)
+    img.setAttribute('alt', this.alt || '')
+    if (this.width) img.setAttribute('width', this.width)
+    if (this.height) img.setAttribute('height', this.height)
+    return img
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+// Inert marker for an image/attachment whose target could not be resolved (or
+// was rejected by safeUrl). Shows the raw target text; never navigates.
+class MissingWidget extends WidgetType {
+  constructor(label) {
+    super()
+    this.label = label
+  }
+  eq(other) {
+    return other.label === this.label
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = 'cm-attachment-missing'
+    el.textContent = this.label
+    return el
+  }
+}
+
+// Download link for a resolved NON-image attachment embed (e.g. `![[doc.pdf]]`).
+// href is a same-origin attachment URL passed through safeUrl.
+class AttachmentWidget extends WidgetType {
+  constructor(href, label) {
+    super()
+    this.href = href
+    this.label = label
+  }
+  eq(other) {
+    return other.href === this.href && other.label === this.label
+  }
+  toDOM() {
+    const a = document.createElement('a')
+    a.className = 'cm-attachment-link'
+    a.textContent = this.label
+    a.setAttribute('href', this.href)
+    a.setAttribute('download', '')
+    return a
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+// Rendered GFM pipe table, off-cursor. Built entirely with createElement /
+// textContent (no innerHTML) from the raw table source, so cell text can never
+// become live markup. `eq` keys on the source so unchanged tables keep their DOM.
+class TableWidget extends WidgetType {
+  constructor(source) {
+    super()
+    this.source = source
+  }
+  eq(other) {
+    return other.source === this.source
+  }
+  toDOM() {
+    const { header, aligns, rows } = parsePipeTable(this.source)
+    const table = document.createElement('table')
+    table.className = 'cm-table'
+    const setAlign = (cell, i) => {
+      if (aligns[i]) cell.style.textAlign = aligns[i]
+    }
+    if (header.length) {
+      const thead = table.createTHead()
+      const tr = thead.insertRow()
+      header.forEach((text, i) => {
+        const th = document.createElement('th')
+        th.textContent = text
+        setAlign(th, i)
+        tr.appendChild(th)
+      })
+    }
+    const tbody = table.createTBody()
+    for (const row of rows) {
+      const tr = tbody.insertRow()
+      row.forEach((text, i) => {
+        const td = tr.insertCell()
+        td.textContent = text
+        setAlign(td, i)
+      })
+    }
+    return table
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
 const RULE_REPLACE = Decoration.replace({ widget: new RuleWidget() })
 const BULLET_REPLACE = Decoration.replace({ widget: new BulletWidget() })
+const FM_LINE = Decoration.line({ class: 'cm-frontmatter' })
 
 // True when the cursor/selection touches `line` (so its raw syntax stays shown).
 function lineRevealed(state, line) {
@@ -399,7 +530,7 @@ const TAG_RE = /(^|\s)#([A-Za-z0-9_/-]+)/gm
 // code, raw HTML, or an actual link's text/url (prevents overlap with links).
 function inNoScan(state, pos) {
   for (let node = syntaxTree(state).resolveInner(pos, 1); node; node = node.parent) {
-    if (/Code|HTML|Comment|URL|Link|Autolink/.test(node.name)) return true
+    if (/Code|HTML|Comment|URL|Link|Autolink|Table/.test(node.name)) return true
   }
   return false
 }
@@ -444,20 +575,186 @@ function scanInline(view, state, decos, opts) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Images, embeds and tables.
+// ---------------------------------------------------------------------------
+
+// Build the attachment-resolution env (same shape markdown.js uses) from opts.
+function imgEnv(opts) {
+  return { attachmentIndex: opts.attachmentIndex, fromPath: opts.fromPath }
+}
+
+// Turn a resolved vault rel_path into an attachment URL, then through safeUrl so
+// a hostile attachmentUrl() (or an unsafe/absolute return) can never produce a
+// live src. `allowDataImage` lets raster data-images through (svg is rejected).
+function attachmentSrc(opts, rel) {
+  const url = opts.attachmentUrl ? opts.attachmentUrl(rel) : rel
+  return safeUrl(url, { allowDataImage: true })
+}
+
+// Decorate an `Image` node: `![alt](url)` (has a URL child) or the embed form
+// `![[target]]` (wraps an inner Link, no URL child). Returns true when it has
+// rendered the node (so the walk must not descend into its markers). Returns
+// false when the cursor reveals the line — the raw markdown stays editable.
+function decorateImage(nodeRef, state, decos, opts) {
+  if (nodeRef.name !== 'Image') return false
+  const lineFrom = state.doc.lineAt(nodeRef.from).from
+  const lineTo = state.doc.lineAt(nodeRef.to).to
+  if (rangesIntersect(state.selection.ranges, lineFrom, lineTo)) return false
+
+  let urlNode = null
+  let linkNode = null
+  const marks = []
+  for (let c = nodeRef.node.firstChild; c; c = c.nextSibling) {
+    if (c.name === 'URL') urlNode = c
+    else if (c.name === 'Link') linkNode = c
+    else if (c.name === 'LinkMark') marks.push(c)
+  }
+
+  const replace = (widget) =>
+    decos.push(Decoration.replace({ widget }).range(nodeRef.from, nodeRef.to))
+  const env = imgEnv(opts)
+
+  if (urlNode) {
+    // Standard markdown image. Alt is the text between `![` and `]`.
+    const url = state.doc.sliceString(urlNode.from, urlNode.to)
+    const alt = marks.length >= 2 ? state.doc.sliceString(marks[0].to, marks[1].from) : ''
+    const t = cleanPath(url)
+    let src = null
+    if (isAbsoluteUrl(url)) {
+      src = safeUrl(url, { allowDataImage: true })
+    } else if (IMAGE_EXT.test(t) || !hasExt(t)) {
+      const rel = attachmentRel(url, env, { relativeToNote: true })
+      if (rel) src = attachmentSrc(opts, rel)
+    } else {
+      // Relative non-image target -> a download link, like the Reading view.
+      const rel = attachmentRel(url, env, { relativeToNote: true })
+      const href = rel ? safeUrl(opts.attachmentUrl ? opts.attachmentUrl(rel) : rel) : null
+      replace(href ? new AttachmentWidget(href, alt || t) : new MissingWidget(alt || t))
+      return true
+    }
+    replace(src ? new ImageWidget(src, alt) : new MissingWidget(alt || t || url))
+    return true
+  }
+
+  if (linkNode) {
+    // Embed `![[target|hint]]`: the inner Link spans `[target|hint]`.
+    const inner = state.doc.sliceString(linkNode.from + 1, linkNode.to - 1)
+    const { target, alias } = splitWikilink(inner)
+    const t = cleanPath(target)
+    if (!hasExt(t) || /\.md$/i.test(t)) {
+      // Note embed -> render as a wikilink (Task 5's widget).
+      const display = alias || t.replace(/\.md$/i, '') || target
+      replace(new WikilinkWidget(target, display, opts))
+      return true
+    }
+    const rel = attachmentRel(target, env, { relativeToNote: false })
+    if (!rel) {
+      replace(new MissingWidget(t))
+      return true
+    }
+    if (IMAGE_EXT.test(t)) {
+      const { width, height } = parseImageSize(alias)
+      const alt = width ? t : alias || t
+      const src = attachmentSrc(opts, rel)
+      replace(src ? new ImageWidget(src, alt, width, height) : new MissingWidget(t))
+      return true
+    }
+    // Resolved non-image attachment -> a download link.
+    const href = safeUrl(opts.attachmentUrl ? opts.attachmentUrl(rel) : rel)
+    replace(href ? new AttachmentWidget(href, t) : new MissingWidget(t))
+    return true
+  }
+
+  return false
+}
+
+// Render a `Table` node as a `<table>` BLOCK widget. Reveal is at table
+// granularity: if the selection touches any of the table's lines the raw
+// pipe-table source is left editable; otherwise the whole block is replaced.
+// A block replace decoration may NOT be emitted from a ViewPlugin, so tables
+// are collected in a dedicated StateField (tableField) rather than in the main
+// view-plugin walk.
+function decorateTable(nodeRef, state, decos) {
+  const first = state.doc.lineAt(nodeRef.from)
+  const last = state.doc.lineAt(nodeRef.to)
+  if (rangesIntersect(state.selection.ranges, first.from, last.to)) return
+  const source = state.doc.sliceString(first.from, last.to)
+  decos.push(
+    Decoration.replace({ widget: new TableWidget(source), block: true }).range(first.from, last.to),
+  )
+}
+
+// Collect block table decorations over the WHOLE document (a StateField has no
+// viewport). Tables are rare, and the top-level-only scan (never descending
+// into a block's children) keeps this to one pass over the document's top-level
+// nodes per doc/selection change.
+function buildTableDecos(state) {
+  const decos = []
+  syntaxTree(state).iterate({
+    enter: (nodeRef) => {
+      if (nodeRef.name === 'Document') return undefined // descend to its children
+      if (nodeRef.name === 'Table') decorateTable(nodeRef, state, decos)
+      return false // don't descend into a block's children
+    },
+  })
+  return Decoration.set(decos, true)
+}
+
+// Tables live in their own StateField because they render as block widgets,
+// which the view plugin cannot provide. Recomputed on every doc or selection
+// change (so the reveal-on-cursor rule applies), the same triggers the plugin
+// uses minus the viewport (irrelevant to a whole-document table scan).
+function tableField() {
+  return StateField.define({
+    create: (state) => buildTableDecos(state),
+    update(value, tr) {
+      if (tr.docChanged || tr.selection) return buildTableDecos(tr.state)
+      return value
+    },
+    provide: (f) => EditorView.decorations.from(f),
+  })
+}
+
+// Leading YAML frontmatter span (end offset, else 0). Uses the SAME regex as
+// markdown.js's splitFrontmatter (replicated here, not imported, so the editor
+// bundle doesn't pull in markdown-it). Only matches at the very start of the
+// doc. A bounded prefix is read; frontmatter larger than that is not special-cased.
+const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
+function frontmatterEnd(state) {
+  if (state.doc.sliceString(0, 3) !== '---') return 0
+  const head = state.doc.sliceString(0, Math.min(state.doc.length, 16384))
+  const m = FRONTMATTER_RE.exec(head)
+  return m ? m[0].length : 0
+}
+
 function buildDecorations(view, opts) {
   const { state } = view
   const decos = []
+  // The leading frontmatter block (if any) renders as a dimmed raw region: its
+  // opening `---` would otherwise parse as a HorizontalRule and its keys as a
+  // setext heading, so every node fully inside the span is suppressed below and
+  // the lines are dimmed.
+  const fmEnd = frontmatterEnd(state)
   for (const range of view.visibleRanges) {
     syntaxTree(state).iterate({
       from: range.from,
       to: range.to,
       enter: (nodeRef) => {
-        // A fully-rendered link replaces its whole span; don't descend into it.
+        // Inside frontmatter: suppress the HR/setext mis-render, keep raw text.
+        if (fmEnd && nodeRef.from < fmEnd && nodeRef.to <= fmEnd) return false
+        // A fully-rendered image/link replaces its span; don't descend. (Tables
+        // are block widgets, which a ViewPlugin may not emit — see tableField.)
+        if (decorateImage(nodeRef, state, decos, opts)) return false
         if (decorateLink(nodeRef, state, decos, opts)) return false
         decorateInline(nodeRef, state, decos)
         decorateBlock(nodeRef, state, decos, range, opts)
       },
     })
+  }
+  if (fmEnd) {
+    const last = state.doc.lineAt(Math.min(fmEnd - 1, state.doc.length - 1))
+    for (let n = 1; n <= last.number; n++) decos.push(FM_LINE.range(state.doc.line(n).from))
   }
   scanInline(view, state, decos, opts)
   // `true` → let CodeMirror sort the collected ranges by `from`/side, so we can
@@ -468,11 +765,13 @@ function buildDecorations(view, opts) {
 // `opts` is an open bag: unknown keys are ignored. Reads `onToggleTask`, plus
 // for links/wikilinks/tags: `noteIndex` and `fromPath` (data — read at build
 // time so a note switch picks up the current note), `resolveNoteHref` (id ->
-// in-app href), and the LIVE callbacks `onOpenNote(id)` / `onTag(tag)`. The
-// callbacks and data are read through getters on the object MarkdownEditor
-// passes, so the once-built editor always sees the current note's values.
+// in-app href), and the LIVE callbacks `onOpenNote(id)` / `onTag(tag)`. For
+// images/embeds it also reads `attachmentUrl(rel)` (-> src) and `attachmentIndex`
+// (data) the same way. The callbacks and data are read through getters on the
+// object MarkdownEditor passes, so the once-built editor always sees the current
+// note's values.
 export function livePreview(opts = {}) {
-  return ViewPlugin.fromClass(
+  const plugin = ViewPlugin.fromClass(
     class {
       constructor(view) {
         this.decorations = buildDecorations(view, opts)
@@ -486,4 +785,8 @@ export function livePreview(opts = {}) {
     },
     { decorations: (plugin) => plugin.decorations },
   )
+  // The plugin handles inline/line decorations; the field handles block table
+  // widgets (which a plugin may not emit). Order is irrelevant — CodeMirror
+  // merges all decoration sources.
+  return [plugin, tableField()]
 }

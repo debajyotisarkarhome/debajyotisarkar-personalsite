@@ -401,6 +401,8 @@ export default function NotesApp({ onLogout }) {
               resolveNoteHref={noteHref}
               onOpenNote={openNote}
               onTag={selectTag}
+              attachmentUrl={api.attachmentUrl}
+              attachmentIndex={attIndexRef.current}
             />
           )}
           <Backlinks backlinks={active.backlinks || []} onSelect={openNote} />
