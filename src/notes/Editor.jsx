@@ -1,5 +1,8 @@
-import { useState, useRef, useEffect } from 'react'
+import { lazy, Suspense, useState, useRef, useEffect } from 'react'
 import Properties from './Properties.jsx'
+
+// CodeMirror is heavy; keep it out of the main entry.
+const MarkdownEditor = lazy(() => import('./MarkdownEditor.jsx'))
 
 // Center pane: title, then one pane at a time — the markdown textarea or the
 // live preview — switched by the Write/Preview toggle, at every width.
@@ -77,15 +80,14 @@ export default function Editor({
       </div>
 
       <div className="notes-editor-panes">
-        <textarea
-          className="notes-textarea"
-          value={draft.body}
-          onChange={(e) => onChange({ body: e.target.value })}
-          onBlur={onBlur}
-          placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
-          aria-label="Note body"
-          spellCheck="true"
-        />
+        <Suspense fallback={<div className="notes-md-editor" />}>
+          <MarkdownEditor
+            value={draft.body}
+            onChange={(body) => onChange({ body })}
+            onBlur={onBlur}
+            placeholder="Write in markdown. Link notes with [[Title]], tag with #topic."
+          />
+        </Suspense>
         <div className="notes-preview">
           <Properties body={draft.body} />
           {/* previewHtml is always the DOMPurify-sanitized output of renderMarkdown */}

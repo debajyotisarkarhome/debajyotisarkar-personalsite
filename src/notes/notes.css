@@ -363,24 +363,14 @@
 .notes-editor.view-write .notes-preview {
   display: none;
 }
-.notes-editor.view-preview .notes-textarea {
+.notes-editor.view-preview .notes-md-editor {
   display: none;
 }
 
-.notes-textarea {
-  resize: none;
-  border: none;
-  outline: none;
+.notes-md-editor {
+  min-height: 0;
+  overflow: hidden;
   background: var(--n-bg);
-  color: var(--n-text);
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
-  font-size: 0.9rem;
-  line-height: 1.6;
-  padding: 1.1rem 1.25rem;
-  overflow-y: auto;
-}
-.notes-textarea::placeholder {
-  color: var(--n-muted);
 }
 
 .notes-preview {
@@ -567,15 +557,12 @@
   .notes-editor-back {
     display: inline-flex;
   }
-  .notes-textarea {
-    min-height: 0;
-  }
   .notes-preview {
     padding-bottom: calc(1.1rem + env(safe-area-inset-bottom));
   }
   /* 16px inputs stop iOS Safari from zooming in on focus. */
   .notes-search,
-  .notes-textarea,
+  .notes-md-editor .cm-editor .cm-scroller,
   .ft-input,
   .ft-move-select {
     font-size: 16px;
